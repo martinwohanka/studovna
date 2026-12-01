@@ -162,6 +162,27 @@
   .pc-i{font-size:14px;color:var(--txt-2)}
   .pc-i b{color:var(--amber);font-weight:700}
   .meds.many .pc{padding:11px 16px 10px}.meds.many .pc-nm{font-size:22px}.meds.many .pc-n{font-size:32px}.meds.many .pc-t{margin:6px 0 4px;min-height:26px}
+  /* hláška „kdo si napsal pivo“ a jubilejní pivo večera */
+  .bt{position:absolute;left:50%;top:196px;z-index:40;display:flex;align-items:center;gap:16px;padding:12px 26px 12px 16px;
+    background:rgba(14,16,21,.94);border:1px solid rgba(245,185,66,.55);border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 6px rgba(245,185,66,.07);
+    white-space:nowrap;pointer-events:none;animation:btIn 6s ease forwards}
+  .bt-i{font-size:44px;line-height:1;animation:btPour 1s ease-out}
+  .bt-n{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:32px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .bt-s{font-size:20px;color:var(--txt-2)}
+  .bt-s b{color:var(--txt);font-weight:700}
+  @keyframes btIn{0%{opacity:0;transform:translate(-50%,-30px) scale(.85)}6%{opacity:1;transform:translate(-50%,0) scale(1.04)}10%{transform:translate(-50%,0) scale(1)}90%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-14px)}}
+  @keyframes btPour{0%{transform:rotate(-35deg) scale(.6)}60%{transform:rotate(8deg) scale(1.1)}100%{transform:none}}
+  .celeb{position:absolute;left:50%;top:50%;z-index:55;pointer-events:none;text-align:center;width:820px;transform:translate(-50%,-50%);
+    background:rgba(14,16,21,.95);border:1px solid rgba(245,185,66,.6);border-radius:40px;padding:44px 50px 48px;
+    box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 0 12px rgba(245,185,66,.08);animation:celebIn 7s ease forwards}
+  .celeb .ce-big{font-size:110px;line-height:1.1}
+  .celeb .ce-t{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:84px;letter-spacing:-.02em;margin-top:8px;
+    background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .celeb .ce-s{color:var(--txt-2);margin-top:10px;font-size:30px}
+  @keyframes celebIn{0%{opacity:0;transform:translate(-50%,-50%) scale(.6) rotate(-6deg)}5%{opacity:1;transform:translate(-50%,-50%) scale(1.06) rotate(1deg)}
+    9%{transform:translate(-50%,-50%) scale(1) rotate(0)}93%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.96)}}
+  .conf{z-index:56}
+  @media (prefers-reduced-motion:reduce){.bt,.celeb{animation-duration:.01s;animation-iteration-count:1}}
   /* dočasný vzkaz přes celou tapetu */
   #hey{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;
     background:radial-gradient(1100px 700px at 50% 50%,rgba(20,16,10,.82),rgba(10,12,16,.94));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
@@ -603,7 +624,7 @@ function openWheel(){
   $("#wheel").classList.add("on"); wheelAutoClose();
 }
 function closeWheel(){ clearTimeout(WHEEL.closeT); $("#wheel").classList.remove("on"); }
-function wheelConfetti(){
+function wheelConfetti(target){
   const box=document.createElement("div"), cols=["#f5b942","#e8762d","#3987e5","#199e70","#d55181","#9085e9","#fff6e2"];
   box.className="wconf";
   for(let i=0;i<110;i++){ const c=document.createElement("i");
@@ -612,7 +633,8 @@ function wheelConfetti(){
     c.style.animationDuration=(2+Math.random()*1.6).toFixed(2)+"s"; c.style.animationDelay=(Math.random()*.5).toFixed(2)+"s";
     if(i%3===0){ c.style.width="11px"; c.style.height="11px"; c.style.borderRadius="50%"; }
     box.appendChild(c); }
-  $("#wheel").appendChild(box); setTimeout(()=>box.remove(),4500);
+  if(target) box.classList.add("conf");
+  (target||$("#wheel")).appendChild(box); setTimeout(()=>box.remove(),4500);
 }
 function spinWheel(){
   if(WHEEL.busy || WHEEL.names.length<2) return; WHEEL.busy=true;
@@ -693,12 +715,50 @@ function playPraise(small){
 // nové čárky poznáme podle času: co jsme ještě neviděli a vzniklo před chvílí (ne při prvním načtení ani po zaplacení)
 let SEEN_MARKS=null;
 function checkNewBeers(){
-  const all=[]; Object.keys(TABS).forEach(n=>tabMarks(TABS[n]).forEach(m=>{ if(m&&m.t) all.push(m); }));
+  // kdo si co napsal: nové čárky na otevřených lístcích (platba čárky jen přesouvá, ty už známe)
+  const all=[], who=[];
+  Object.keys(TABS).forEach(n=>tabMarks(TABS[n]).forEach(m=>{ if(m&&m.t){ all.push(m); who.push([n,m]); } }));
   (PAY_CACHE||[]).forEach(r=>{ if(Array.isArray(r.mk)) r.mk.forEach(m=>{ if(m&&m.t) all.push(m); }); });
   const first=SEEN_MARKS===null; if(first) SEEN_MARKS=new Set();
-  const now=Date.now(), fresh=all.filter(m=>!SEEN_MARKS.has(m.t) && now-m.t<3*MIN).sort((a,b)=>a.t-b.t);
+  const now=Date.now(), fresh=who.filter(([n,m])=>!SEEN_MARKS.has(m.t) && now-m.t<3*MIN).sort((a,b)=>a[1].t-b[1].t);
   all.forEach(m=>SEEN_MARKS.add(m.t));
-  if(!first && fresh.length) playPraise(fresh[fresh.length-1].s==="small");
+  if(first || !fresh.length) return;
+  const last=fresh[fresh.length-1];
+  playPraise(last[1].s==="small");
+  // hláška: kdo si napsal pivo (u víc lidí naráz jen ten poslední, ostatní jako „+ další“)
+  const people=[...new Set(fresh.map(x=>x[0]))], nm=last[0], k=tonight(personMarks(nm)).length;
+  beerToast(last[1].s==="small"?"🍼":"🍺", nm, (last[1].s==="small"?"malé pivo":"pivo")+' · <b>'+k+'.</b> večera'+(people.length>1?' · a další u stolu ('+(people.length-1)+')':''));
+  // jubilejní pivo večera (5., 10., 15. …) – jako v aplikaci
+  let jub=null;
+  people.forEach(n=>{ const c=tonight(personMarks(n)).length, added=fresh.filter(x=>x[0]===n).length;
+    const hit=Math.floor(c/5)*5; if(hit>=5 && hit>c-added && (!jub || hit>jub.k)) jub={n,k:hit}; });
+  if(jub) setTimeout(()=>{ const j=JUBILEE[jub.k]||["🚀",jub.k+". pivo!","{n} je mimo kategorie"];
+    celebrate(j[0],j[1],j[2].replace("{n}",jub.n)+" · "+jub.k+". pivo večera"); wheelConfetti($("#stage")); playFanfare(); }, 1200);
+}
+function beerToast(ico,name,sub){
+  document.querySelectorAll(".bt").forEach(e=>e.remove());
+  const d=document.createElement("div"); d.className="bt"; d.setAttribute("role","status");
+  d.innerHTML='<span class="bt-i">'+ico+'</span><span class="bt-n">'+esc(name)+'</span><span class="bt-s">'+sub+'</span>';
+  $("#stage").appendChild(d); setTimeout(()=>d.remove(),6100);
+}
+const JUBILEE={5:["🖐️","Pětka!","{n} rozjíždí večer"],10:["🏆","Desítka!","{n} je legenda večera"],
+  15:["🙇","Patnáctka!","{n}, stůl se klaní"],20:["📜","Dvacítka!","{n} píše dějiny Studovny"]};
+function celebrate(big,title,sub){
+  document.querySelectorAll(".celeb").forEach(e=>e.remove());
+  const d=document.createElement("div"); d.className="celeb"; d.setAttribute("role","status");
+  d.innerHTML='<div class="ce-big">'+big+'</div><div class="ce-t">'+esc(title)+'</div>'+(sub?'<div class="ce-s">'+esc(sub)+'</div>':'');
+  $("#stage").appendChild(d); setTimeout(()=>d.remove(),7100);
+}
+// fanfára ta-ta-ta-táá (jako v aplikaci)
+function tone(ac,f,t,d,type,vol){
+  const o=ac.createOscillator(), g=ac.createGain(); o.type=type||"triangle"; o.frequency.setValueAtTime(f,t);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol||0.14,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+d+0.02);
+}
+function playFanfare(){
+  const ac=audioCtx(); if(!ac) return;
+  try{ if(ac.state!=="running") ac.resume(); const t=ac.currentTime+0.05;
+    [[523,0,.14],[659,.15,.14],[784,.30,.14],[1047,.45,.55]].forEach(([f,o,d])=>{ tone(ac,f,t+o,d,"triangle",.13); tone(ac,f*2,t+o,d,"sine",.03); }); }catch(e){}
 }
 
 // ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
