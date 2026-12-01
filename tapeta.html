@@ -160,6 +160,22 @@
   .dk-n{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:24px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
   .dk-u{font-size:15px;color:var(--txt-2);margin-left:-6px}
   .drink.many .dk{padding:5px 13px 5px 12px;gap:9px;border-radius:13px}.drink.many .dk-nm{font-size:18px;max-width:150px}.drink.many .dk-n{font-size:20px}
+  /* ZKOUŠKA: místo medailí velké karty těch, kdo právě pijí, s čárkami z dnešního večera */
+  .trial .drink{display:none}
+  .pc{padding:16px 18px 14px;border:1px solid var(--line-2);border-radius:20px;background:rgba(18,21,27,.72);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 18px 40px rgba(0,0,0,.4);animation:mdIn .6s ease both;transition:transform .25s ease,border-color .25s ease}
+  .pc:hover{transform:translateY(-4px);border-color:rgba(245,185,66,.5)}
+  .pc.top{border-color:rgba(245,185,66,.6);box-shadow:0 18px 40px rgba(0,0,0,.4),0 0 30px rgba(245,185,66,.16)}
+  .pc-h{display:flex;align-items:baseline;gap:10px}
+  .pc-nm{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:26px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pc-n{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:40px;line-height:1;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+  .pc-u{font-size:15px;color:var(--txt-2)}
+  .pc-t{margin:10px 0 6px;display:flex;flex-wrap:wrap;gap:6px 14px;min-height:34px}
+  .pc-t svg{display:block;overflow:visible}
+  .pc-t line{stroke-linecap:round}
+  .pc-i{font-size:14px;color:var(--txt-2)}
+  .pc-i b{color:var(--amber);font-weight:700}
+  .meds.many .pc{padding:11px 16px 10px}.meds.many .pc-nm{font-size:22px}.meds.many .pc-n{font-size:32px}.meds.many .pc-t{margin:6px 0 4px;min-height:26px}
   /* dočasný vzkaz přes celou tapetu */
   #hey{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;
     background:radial-gradient(1100px 700px at 50% 50%,rgba(20,16,10,.82),rgba(10,12,16,.94));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
@@ -533,6 +549,7 @@ function renderPie(){
   renderPie.key=key; renderHallPie(h,names);
 }
 function renderMedals(){
+  if(trialActive()) return renderPeople();
   const items=medalItems(PAY_CACHE,HALL_SINCE||0), half=Math.ceil(items.length/2);
   const card=([i,l,w,v],k)=>'<div class="md" style="animation-delay:'+(k*0.08).toFixed(2)+'s"><span class="md-ico">'+i+'</span><div><div class="md-lbl">'+l+'</div><div class="md-who">'+esc(w)+'</div><div class="md-val">'+v+'</div></div></div>';
   setHTML($("#medL"), items.length ? '<div class="mt">🎖️ Medaile síně slávy</div>'+items.slice(0,half).map(card).join("") : "");
@@ -648,6 +665,50 @@ function renderDrinkers(){
   // hned pod hlavní dlaždici (její výška se mění podle sudu a koláče)
   const c=document.querySelector(".count"); if(c) box.style.top=(c.offsetTop+c.offsetHeight+16)+"px";
 }
+
+// ---- ZKOUŠKA na 5 minut: místo medailí velké karty těch, kdo právě pijí (od chvíle, kdy si to tapeta stáhne) ----
+const TRY_FROM=1796152634000, TRY_LEN=5*MIN, TRY_MAX=TRY_FROM+16*MIN, TRY_START=Date.now();
+function trialActive(){
+  const now=Date.now(); if(now<TRY_FROM || now>TRY_MAX) return false;
+  let fs=0; try{ fs=+localStorage.getItem("studovna_try1")||0; if(!fs){ fs=now; localStorage.setItem("studovna_try1",String(fs)); } }catch(e){ fs=TRY_START; }
+  return now<fs+TRY_LEN;
+}
+// čárky po pětkách (4 svislé + 1 přes), velké pivo jantarově, malé kratší a světlejší
+function tallySVG(ms){
+  const groups=[]; for(let i=0;i<ms.length;i+=5) groups.push(ms.slice(i,i+5));
+  return groups.map(g=>{
+    let l="";
+    g.forEach((m,i)=>{ const sm=m.s==="small", col=sm?"#fff1d0":"#f5b942";
+      if(i<4){ const x=6+i*11; l+='<line x1="'+x+'" y1="'+(sm?11:3)+'" x2="'+x+'" y2="31" stroke="'+col+'" stroke-width="'+(sm?3:4)+'"><title>'+fmtHM(m.t)+(sm?" · malé":"")+'</title></line>'; }
+      else l+='<line x1="0" y1="27" x2="45" y2="7" stroke="'+col+'" stroke-width="'+(sm?3:4)+'"><title>'+fmtHM(m.t)+(sm?" · malé":"")+'</title></line>';
+    });
+    return '<svg width="46" height="34" viewBox="0 0 46 34">'+l+'</svg>';
+  }).join("");
+}
+function renderPeople(){
+  const list=wheelNames().map(n=>({n,ms:tonight(personMarks(n)).sort((a,b)=>a.t-b.t)})).sort((a,b)=>b.ms.length-a.ms.length||a.n.localeCompare(b.n,"cs"));
+  const now=Date.now(), top=list.length?list[0].ms.length:0;
+  const card=(x,k)=>{ const c=x.ms.length, last=x.ms[c-1].t, sm=x.ms.filter(m=>m.s==="small").length, ago=Math.max(0,Math.round((now-last)/MIN));
+    return '<div class="pc'+(c===top&&list.length>1?' top':'')+'" style="animation-delay:'+(k*0.07).toFixed(2)+'s"><div class="pc-h"><span class="pc-nm">'+esc(x.n)+'</span><span class="pc-n">'+c+'</span><span class="pc-u">'+plBeer(c)+'</span></div>'
+      +'<div class="pc-t">'+tallySVG(x.ms)+'</div>'
+      +'<div class="pc-i">od <b>'+fmtHM(x.ms[0].t)+'</b> · poslední '+(ago<1?'<b>právě teď</b>':'před <b>'+(ago<60?ago+' min':fmtDur(now-last))+'</b>')+(sm?' · '+sm+'× malé':'')+'</div></div>'; };
+  if(!list.length){
+    setHTML($("#medL"),'<div class="mt">🍻 Právě se pije</div><div class="pc"><div class="pc-nm">Zatím nikdo 🍺</div><div class="pc-i" style="margin-top:6px">Kdo si první dá čárku, objeví se tady.</div></div>');
+    setHTML($("#medR"),""); return;
+  }
+  const half=Math.ceil(list.length/2);
+  ["#medL","#medR"].forEach(id=>$(id).classList.toggle("many",list.length>8));
+  setHTML($("#medL"),'<div class="mt">🍻 Právě se pije</div>'+list.slice(0,half).map(card).join(""));
+  setHTML($("#medR"),list.length>1?'<div class="mt">🍻 Právě se pije</div>'+list.slice(half).map((x,k)=>card(x,k+half)).join(""):"");
+}
+let TRIAL_ON=null;
+function trialTick(){
+  const on=trialActive(); if(on===TRIAL_ON) return; TRIAL_ON=on;
+  $("#stage").classList.toggle("trial",on);
+  if(!on) ["#medL","#medR"].forEach(id=>$(id).classList.remove("many"));
+  if(LAST_OK){ renderMedals(); renderDrinkers(); }
+}
+trialTick(); setInterval(trialTick,15000);
 
 // ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
 const HEY_FROM=1796151779000, HEY_LEN=5*MIN, HEY_MAX=HEY_FROM+16*MIN, PAGE_START=Date.now();
