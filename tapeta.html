@@ -162,8 +162,16 @@
   .pc-i{font-size:14px;color:var(--txt-2)}
   .pc-i b{color:var(--amber);font-weight:700}
   .meds.many .pc{padding:11px 16px 10px}.meds.many .pc-nm{font-size:22px}.meds.many .pc-n{font-size:32px}.meds.many .pc-t{margin:6px 0 4px;min-height:26px}
+  /* smazané pivo: celá tapeta na chvíli zčervená */
+  #redflash{position:absolute;inset:0;z-index:45;pointer-events:none;opacity:0;
+    background:radial-gradient(1200px 800px at 50% 50%,rgba(255,60,60,.38),rgba(170,10,10,.62));mix-blend-mode:normal}
+  #redflash.on{animation:redFlash 2.4s ease-out}
+  @keyframes redFlash{0%{opacity:0}8%{opacity:1}22%{opacity:.55}34%{opacity:.95}100%{opacity:0}}
+  .bt.minus{border-color:rgba(255,107,107,.7);box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 6px rgba(255,107,107,.12)}
+  .bt.minus .bt-n{background:none;color:var(--red)}
+  @media (prefers-reduced-motion:reduce){#redflash.on{animation-duration:1.2s}}
   /* hláška „kdo si napsal pivo“ a jubilejní pivo večera */
-  .bt{position:absolute;left:50%;top:196px;z-index:40;display:flex;align-items:center;gap:16px;padding:12px 26px 12px 16px;
+  .bt{position:absolute;left:50%;top:196px;z-index:47;display:flex;align-items:center;gap:16px;padding:12px 26px 12px 16px;
     background:rgba(14,16,21,.94);border:1px solid rgba(245,185,66,.55);border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 6px rgba(245,185,66,.07);
     white-space:nowrap;pointer-events:none;animation:btIn 6s ease forwards}
   .bt-i{font-size:44px;line-height:1;animation:btPour 1s ease-out}
@@ -244,6 +252,8 @@
     <div id="wheelBody"></div>
     <div class="wact"><button id="wheelClose" type="button">Zavřít</button><button class="go" id="wheelSpin" type="button">Roztočit 🎲</button></div>
   </div>
+
+  <div id="redflash"></div>
 
   <div id="hey" aria-live="polite">
     <div class="h1" style="font-size:118px">Martin Ivan je mamlas</div>
@@ -702,10 +712,11 @@ function makeClip(url){
     const done=b=>{ c.buf=b; }; const pr=ac.decodeAudioData(ab,done,()=>{}); if(pr&&pr.then) pr.then(done).catch(()=>{}); }).catch(()=>{}); }catch(e){}
   return c;
 }
-const CLIP_LARGE=makeClip("hlaska.mp3"), CLIP_SMALL=makeClip("hlaska-male.mp3");
+const CLIP_LARGE=makeClip("hlaska.mp3"), CLIP_SMALL=makeClip("hlaska-male.mp3"), CLIP_MINUS=makeClip("hlaska-minus.mp3");
 let CLIP_SRC=null;
-function playPraise(small){
-  const ac=audioCtx(), c=small?CLIP_SMALL:CLIP_LARGE; if(!ac || !c.buf) return;
+function playPraise(small){ playClip(small?CLIP_SMALL:CLIP_LARGE); }
+function playClip(c){
+  const ac=audioCtx(); if(!ac || !c.buf) return;
   try{ if(ac.state!=="running"){ const pr=ac.resume(); if(pr&&pr.catch) pr.catch(()=>{}); }
     try{ if(CLIP_SRC) CLIP_SRC.stop(); }catch(e){}
     const src=ac.createBufferSource(); src.buffer=c.buf; src.connect(ac.destination); src.start(0); CLIP_SRC=src; }catch(e){}
@@ -720,6 +731,7 @@ function checkNewBeers(){
   Object.keys(TABS).forEach(n=>tabMarks(TABS[n]).forEach(m=>{ if(m&&m.t){ all.push(m); who.push([n,m]); } }));
   (PAY_CACHE||[]).forEach(r=>{ if(Array.isArray(r.mk)) r.mk.forEach(m=>{ if(m&&m.t) all.push(m); }); });
   const first=SEEN_MARKS===null; if(first) SEEN_MARKS=new Set();
+  checkRemoved();
   const now=Date.now(), fresh=who.filter(([n,m])=>!SEEN_MARKS.has(m.t) && now-m.t<3*MIN).sort((a,b)=>a[1].t-b[1].t);
   all.forEach(m=>SEEN_MARKS.add(m.t));
   if(first || !fresh.length) return;
@@ -735,9 +747,24 @@ function checkNewBeers(){
   if(jub) setTimeout(()=>{ const j=JUBILEE[jub.k]||["🚀",jub.k+". pivo!","{n} je mimo kategorie"];
     celebrate(j[0],j[1],j[2].replace("{n}",jub.n)+" · "+jub.k+". pivo večera"); wheelConfetti($("#stage")); playFanfare(); }, 1200);
 }
-function beerToast(ico,name,sub){
+// smazané pivo: čárka, která byla na lístku a zmizela – a nepřesunula se do zaplacených (to je placení)
+let PREV_TAB_MARKS=null;
+function checkRemoved(){
+  const cur=new Map(); Object.keys(TABS).forEach(n=>cur.set(n,new Set(tabMarks(TABS[n]).map(m=>m&&m.t).filter(Boolean))));
+  const paid=new Set(); (PAY_CACHE||[]).forEach(r=>{ if(Array.isArray(r.mk)) r.mk.forEach(m=>{ if(m&&m.t) paid.add(m.t); }); });
+  const prev=PREV_TAB_MARKS; PREV_TAB_MARKS=cur; if(!prev) return;
+  const gone=[];
+  prev.forEach((ts,n)=>ts.forEach(t=>{ if(!(cur.get(n)&&cur.get(n).has(t)) && !paid.has(t)) gone.push(n); }));
+  // jen pár čárek naráz = někdo si smazal pivo; víc najednou je úklid v adminu, ten neslavíme
+  if(!gone.length || gone.length>2) return;
+  const nm=gone[gone.length-1], left=tonight(personMarks(nm)).length;
+  playClip(CLIP_MINUS);
+  const f=$("#redflash"); f.classList.remove("on"); void f.offsetWidth; f.classList.add("on");
+  beerToast("🙈", nm, '<b>−'+gone.length+'</b> '+plBeer(gone.length)+' smazáno · zbývá <b>'+left+'</b>', "minus");
+}
+function beerToast(ico,name,sub,cls){
   document.querySelectorAll(".bt").forEach(e=>e.remove());
-  const d=document.createElement("div"); d.className="bt"; d.setAttribute("role","status");
+  const d=document.createElement("div"); d.className="bt"+(cls?" "+cls:""); d.setAttribute("role","status");
   d.innerHTML='<span class="bt-i">'+ico+'</span><span class="bt-n">'+esc(name)+'</span><span class="bt-s">'+sub+'</span>';
   $("#stage").appendChild(d); setTimeout(()=>d.remove(),6100);
 }
