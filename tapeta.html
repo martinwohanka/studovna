@@ -749,16 +749,38 @@ function celebrate(big,title,sub){
   d.innerHTML='<div class="ce-big">'+big+'</div><div class="ce-t">'+esc(title)+'</div>'+(sub?'<div class="ce-s">'+esc(sub)+'</div>':'');
   $("#stage").appendChild(d); setTimeout(()=>d.remove(),7100);
 }
-// fanfára ta-ta-ta-táá (jako v aplikaci)
-function tone(ac,f,t,d,type,vol){
-  const o=ac.createOscillator(), g=ac.createGain(); o.type=type||"triangle"; o.frequency.setValueAtTime(f,t);
-  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol||0.14,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
-  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+d+0.02);
+// ---- fanfára: žesťová „ta-ta-ta-táá … tá-dáá“ s akordem a činelem (Web Audio, bez souborů) ----
+// žestě = dvě mírně rozladěné pily přes dolní propust, která se při nátisku otevře (to dělá „trubku“)
+function brass(ac,out,f,t,d,vol){
+  const g=ac.createGain(), lp=ac.createBiquadFilter(); lp.type="lowpass"; lp.Q.value=2;
+  lp.frequency.setValueAtTime(f*1.2,t); lp.frequency.exponentialRampToValueAtTime(f*6,t+0.06); lp.frequency.exponentialRampToValueAtTime(f*3.2,t+Math.min(d,0.3));
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.03); g.gain.setValueAtTime(vol*0.8,t+Math.max(0.04,d-0.08)); g.gain.exponentialRampToValueAtTime(0.0001,t+d+0.12);
+  lp.connect(g); g.connect(out);
+  [-6,6].forEach(cents=>{ const o=ac.createOscillator(); o.type="sawtooth"; o.frequency.setValueAtTime(f,t); o.detune.value=cents;
+    if(d>0.4){ const v=ac.createOscillator(), va=ac.createGain(); v.frequency.value=5.5; va.gain.setValueAtTime(0,t); va.gain.linearRampToValueAtTime(f*0.012,t+0.35); v.connect(va); va.connect(o.frequency); v.start(t); v.stop(t+d+0.15); }
+    o.connect(lp); o.start(t); o.stop(t+d+0.15); });
+}
+function cymbal(ac,out,t,vol){
+  const len=1.6, buf=ac.createBuffer(1,Math.floor(ac.sampleRate*len),ac.sampleRate), dd=buf.getChannelData(0);
+  for(let i=0;i<dd.length;i++) dd[i]=(Math.random()*2-1)*Math.pow(1-i/dd.length,3);
+  const src=ac.createBufferSource(), hp=ac.createBiquadFilter(), g=ac.createGain(); src.buffer=buf; hp.type="highpass"; hp.frequency.value=5000; g.gain.value=vol;
+  src.connect(hp); hp.connect(g); g.connect(out); src.start(t);
+}
+function timpani(ac,out,f,t,vol){
+  const o=ac.createOscillator(), g=ac.createGain(); o.type="sine"; o.frequency.setValueAtTime(f*1.5,t); o.frequency.exponentialRampToValueAtTime(f,t+0.08);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.9); o.connect(g); g.connect(out); o.start(t); o.stop(t+1);
 }
 function playFanfare(){
   const ac=audioCtx(); if(!ac) return;
-  try{ if(ac.state!=="running") ac.resume(); const t=ac.currentTime+0.05;
-    [[523,0,.14],[659,.15,.14],[784,.30,.14],[1047,.45,.55]].forEach(([f,o,d])=>{ tone(ac,f,t+o,d,"triangle",.13); tone(ac,f*2,t+o,d,"sine",.03); }); }catch(e){}
+  try{
+    if(ac.state!=="running") ac.resume();
+    const t=ac.currentTime+0.05, out=ac.createGain(), comp=ac.createDynamicsCompressor(); out.gain.value=0.9; out.connect(comp); comp.connect(ac.destination);
+    // G C E G … E G – a dlouhý C dur akord
+    [[392,0,.11],[523,.13,.11],[659,.26,.11],[784,.39,.28],[659,.72,.12],[784,.86,.12]].forEach(([f,o,d])=>brass(ac,out,f,t+o,d,.11));
+    [523,659,784,1047].forEach((f,i)=>brass(ac,out,f,t+1.02,1.5,i===3?.09:.07));
+    [[0,.25],[.39,.3],[.72,.2],[1.02,.4]].forEach(([o,v])=>timpani(ac,out,98,t+o,v));
+    cymbal(ac,out,t+1.02,.12);
+  }catch(e){}
 }
 
 // ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
