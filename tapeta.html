@@ -111,7 +111,8 @@
   .meds.r .mt{text-align:right;margin:0 4px 2px 0}
   .md{display:flex;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--line-2);border-radius:20px;
     background:rgba(18,21,27,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 18px 40px rgba(0,0,0,.4);
-    transition:transform .25s ease,border-color .25s ease;animation:mdIn .6s ease both}
+    transition:transform .25s ease,border-color .25s ease}
+  .md.new{animation:mdIn .6s ease both}
   .md:hover{transform:translateY(-4px) scale(1.02);border-color:rgba(245,185,66,.5)}
   .md-ico{font-size:36px;line-height:1;flex:none}
   .md>div{min-width:0}
@@ -152,7 +153,8 @@
   @media (prefers-reduced-motion:reduce){.wrot{transition-duration:.6s}.wconf{display:none}}
   /* po stranách: kdo právě pije (velké karty s čárkami z dnešního večera); když nikdo, medaile síně slávy */
   .pc{padding:16px 18px 14px;border:1px solid var(--line-2);border-radius:20px;background:rgba(18,21,27,.72);
-    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 18px 40px rgba(0,0,0,.4);animation:mdIn .6s ease both;transition:transform .25s ease,border-color .25s ease}
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 18px 40px rgba(0,0,0,.4);transition:transform .25s ease,border-color .25s ease}
+  .pc.new{animation:mdIn .6s ease both}
   .pc:hover{transform:translateY(-4px);border-color:rgba(245,185,66,.5)}
   .pc.top{border-color:rgba(245,185,66,.6);box-shadow:0 18px 40px rgba(0,0,0,.4),0 0 30px rgba(245,185,66,.16)}
   .pc-h{display:flex;align-items:baseline;gap:10px}
@@ -574,8 +576,13 @@ function renderPie(){
   if(renderPie.key===key) return;   // bez změny nepřekreslovat (ať nezmizí zvýraznění pod myší)
   renderPie.key=key; renderHallPie(h,names);
 }
-const mdCard=([i,l,w,v],k)=>'<div class="md" style="animation-delay:'+(k*0.08).toFixed(2)+'s"><span class="md-ico">'+i+'</span><div><div class="md-lbl">'+l+'</div><div class="md-who">'+esc(w)+'</div><div class="md-val">'+v+'</div></div></div>';
-function renderMedals(){
+// Karty se překreslují každou minutu (mění se „před 12 min“ apod.) – animace příchodu jen u karty,
+// která na tapetě ještě nebyla, jinak by to vypadalo, že se pořád načítají
+let CARD_PREV=new Set(), CARD_CUR=new Set();
+const cardNew=key=>{ CARD_CUR.add(key); return CARD_PREV.has(key)?"":" new"; };
+const mdCard=([i,l,w,v],k)=>'<div class="md'+cardNew("m:"+l)+'" style="animation-delay:'+(k*0.08).toFixed(2)+'s"><span class="md-ico">'+i+'</span><div><div class="md-lbl">'+l+'</div><div class="md-who">'+esc(w)+'</div><div class="md-val">'+v+'</div></div></div>';
+function renderMedals(){ CARD_CUR=new Set(); renderSides(); CARD_PREV=CARD_CUR; }
+function renderSides(){
   ["#medL","#medR"].forEach(id=>$(id).classList.remove("many"));
   if(wheelNames().length) return renderPeople();   // někdo pije → karty s čárkami, jinak medaile
   const items=medalItems(PAY_CACHE,HALL_SINCE||0), half=Math.ceil(items.length/2), card=mdCard;
@@ -724,7 +731,7 @@ function renderPeople(){
   const list=wheelNames().map(n=>({n,ms:tonight(personMarks(n)).sort((a,b)=>a.t-b.t)})).sort((a,b)=>b.ms.length-a.ms.length||a.n.localeCompare(b.n,"cs"));
   const now=Date.now(), top=list.length?list[0].ms.length:0;
   const card=(x,k)=>{ const c=x.ms.length, last=x.ms[c-1].t, sm=x.ms.filter(m=>m.s==="small").length, ago=Math.max(0,Math.round((now-last)/MIN));
-    return '<div class="pc'+(c===top&&list.length>1?' top':'')+'" style="animation-delay:'+(k*0.07).toFixed(2)+'s"><div class="pc-h"><span class="pc-nm">'+esc(x.n)+'</span><span class="pc-n">'+c+'</span><span class="pc-u">'+plBeer(c)+'</span></div>'
+    return '<div class="pc'+cardNew("p:"+x.n)+(c===top&&list.length>1?' top':'')+'" style="animation-delay:'+(k*0.07).toFixed(2)+'s"><div class="pc-h"><span class="pc-nm">'+esc(x.n)+'</span><span class="pc-n">'+c+'</span><span class="pc-u">'+plBeer(c)+'</span></div>'
       +'<div class="pc-t">'+tallySVG(x.ms)+'</div>'
       +'<div class="pc-i">od <b>'+fmtHM(x.ms[0].t)+'</b> · poslední '+(ago<1?'<b>právě teď</b>':'před <b>'+(ago<60?ago+' min':fmtDur(now-last))+'</b>')+(sm?' · '+sm+'× malé':'')+'</div></div>'; };
   const half=Math.ceil(list.length/2);
