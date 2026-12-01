@@ -170,6 +170,14 @@
   .bt.minus{border-color:rgba(255,107,107,.7);box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 6px rgba(255,107,107,.12)}
   .bt.minus .bt-n{background:none;color:var(--red)}
   @media (prefers-reduced-motion:reduce){#redflash.on{animation-duration:1.2s}}
+  /* padlý sud: tapeta na chvíli zešedne, uprostřed smuteční R.I.P. */
+  #stage.mourn>*:not(.celeb):not(.bt):not(.wconf){animation:mourn 7s ease forwards}
+  @keyframes mourn{0%{filter:none}8%,85%{filter:grayscale(1) brightness(.55)}100%{filter:none}}
+  .celeb.rip{border-color:rgba(176,184,194,.55);box-shadow:0 40px 120px rgba(0,0,0,.75),0 0 0 12px rgba(176,184,194,.08)}
+  .celeb.rip .ce-t{background:none;color:var(--txt)}
+  .celeb.rip .ce-big{animation:ripSink 7s ease forwards}
+  @keyframes ripSink{0%{transform:translateY(-60px) rotate(-8deg)}12%{transform:translateY(0) rotate(3deg)}18%{transform:rotate(0)}100%{transform:rotate(0)}}
+  @media (prefers-reduced-motion:reduce){#stage.mourn>*:not(.celeb):not(.bt):not(.wconf){animation:none}}
   /* hláška „kdo si napsal pivo“ a jubilejní pivo večera */
   .bt{position:absolute;left:50%;top:196px;z-index:47;display:flex;align-items:center;gap:16px;padding:12px 26px 12px 16px;
     background:rgba(14,16,21,.94);border:1px solid rgba(245,185,66,.55);border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 6px rgba(245,185,66,.07);
@@ -584,7 +592,7 @@ function tick(){
 let busy=false, again=false;
 async function refresh(){
   if(busy){ again=true; return; } busy=true;
-  try{ await loadAll(); checkNewBeers(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
+  try{ await loadAll(); checkNewBeers(); watchKegFall(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
   busy=false; tick(); if(again){ again=false; refresh(); }
 }
 // živé změny z databáze (čárka, platba, nový sud, změna termínu) + pojistka každou minutu
@@ -770,9 +778,9 @@ function beerToast(ico,name,sub,cls){
 }
 const JUBILEE={5:["🖐️","Pětka!","{n} rozjíždí večer"],10:["🏆","Desítka!","{n} je legenda večera"],
   15:["🙇","Patnáctka!","{n}, stůl se klaní"],20:["📜","Dvacítka!","{n} píše dějiny Studovny"]};
-function celebrate(big,title,sub){
+function celebrate(big,title,sub,cls){
   document.querySelectorAll(".celeb").forEach(e=>e.remove());
-  const d=document.createElement("div"); d.className="celeb"; d.setAttribute("role","status");
+  const d=document.createElement("div"); d.className="celeb"+(cls?" "+cls:""); d.setAttribute("role","status");
   d.innerHTML='<div class="ce-big">'+big+'</div><div class="ce-t">'+esc(title)+'</div>'+(sub?'<div class="ce-s">'+esc(sub)+'</div>':'');
   $("#stage").appendChild(d); setTimeout(()=>d.remove(),7100);
 }
@@ -808,6 +816,35 @@ function playFanfare(){
     [[0,.25],[.39,.3],[.72,.2],[1.02,.4]].forEach(([o,v])=>timpani(ac,out,98,t+o,v));
     cymbal(ac,out,t+1.02,.12);
   }catch(e){}
+}
+
+// ---- padlý sud (jako v aplikaci): jakmile v sudu nezbude nic, R.I.P. + smutné „blup“ ----
+let KEG_SEEN=null;   // {since, left} z minulého načtení
+function watchKegFall(){
+  const st=kegStats(); if(!st.since || !st.size) return;
+  const left=Math.max(0,st.size-st.liters), prev=KEG_SEEN; KEG_SEEN={since:st.since,left};
+  if(prev && prev.since===st.since && prev.left>0.05 && left<=0.05){
+    setTimeout(()=>{   // až po hlášce „Čauviny!“ za poslední pivo
+      celebrate("🪦","Sud padl!",(st.name||"Sud")+" · R.I.P. Ať žije další!","rip");
+      const sg=$("#stage"); sg.classList.remove("mourn"); void sg.offsetWidth; sg.classList.add("mourn"); setTimeout(()=>sg.classList.remove("mourn"),7100);
+      playBlup();
+    },1200);
+  }
+}
+function tone(ac,f,t,d,type,vol){
+  const o=ac.createOscillator(), g=ac.createGain(); o.type=type||"triangle"; o.frequency.setValueAtTime(f,t);
+  g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol||0.14,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+d+0.02);
+}
+// „Blup“ padlého sudu: dvě klesající bubliny a smutné tú-tú-túú
+function playBlup(){
+  const ac=audioCtx(); if(!ac) return;
+  try{ if(ac.state!=="running") ac.resume(); const t=ac.currentTime+0.05;
+    [[0,520,90],[.32,420,70]].forEach(([o,f1,f2])=>{ const osc=ac.createOscillator(), g=ac.createGain(); osc.type="sine";
+      osc.frequency.setValueAtTime(f1,t+o); osc.frequency.exponentialRampToValueAtTime(f2,t+o+.34);
+      g.gain.setValueAtTime(0.0001,t+o); g.gain.exponentialRampToValueAtTime(.22,t+o+.02); g.gain.exponentialRampToValueAtTime(0.0001,t+o+.38);
+      osc.connect(g); g.connect(ac.destination); osc.start(t+o); osc.stop(t+o+.4); });
+    [[.8,330],[1.05,262],[1.3,196]].forEach(([o,f])=>tone(ac,f,t+o,.32,"triangle",.1)); }catch(e){}
 }
 
 // ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
