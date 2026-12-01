@@ -601,7 +601,10 @@ function tick(){
     setHTML($("#clockLbl"),'<i></i>Právě probíhá meeting · běží');
     $("#clockLbl").classList.add("live-now");
     $("#clock").textContent=hh+" h "+p2(mm)+" m "+p2(ss)+" s";
-    setHTML($("#sessionWhen"),'🍻 <span class="sess-day">'+DAY_NAMES[s.getDay()]+'</span> · zahájeno v '+s.getHours()+":"+p2(s.getMinutes())+' · do půlnoci ještě <b>'+(lh?lh+" h "+lm+" min":lm+" min")+'</b>');
+    // Inža chodí domů ve 21:30 – odpočet v závorce (po půl desáté už jen „Inža už šla domů“)
+    const inza=new Date(s); inza.setHours(21,30,0,0); const il=inza-now, it=Math.ceil(il/60000), ih=Math.floor(it/60), im=it%60;
+    const inzaTxt=' <span class="nw">'+(il>0 ? '(Inža jde domů za <b>'+(ih?ih+" h"+(im?" "+im+" min":""):im+" min")+'</b>)' : '(Inža už šla domů 🏠)')+'</span>';
+    setHTML($("#sessionWhen"),'🍻 <span class="sess-day">'+DAY_NAMES[s.getDay()]+'</span> · zahájeno v '+s.getHours()+":"+p2(s.getMinutes())+' · <span class="nw">do půlnoci ještě <b>'+(lh?lh+" h "+lm+" min":lm+" min")+'</b></span>'+inzaTxt);
     return;
   }
   const t=nextSession(), diff=t-now;
