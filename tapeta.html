@@ -532,11 +532,11 @@ function renderPie(){
   if(renderPie.key===key) return;   // bez změny nepřekreslovat (ať nezmizí zvýraznění pod myší)
   renderPie.key=key; renderHallPie(h,names);
 }
+const mdCard=([i,l,w,v],k)=>'<div class="md" style="animation-delay:'+(k*0.08).toFixed(2)+'s"><span class="md-ico">'+i+'</span><div><div class="md-lbl">'+l+'</div><div class="md-who">'+esc(w)+'</div><div class="md-val">'+v+'</div></div></div>';
 function renderMedals(){
   ["#medL","#medR"].forEach(id=>$(id).classList.remove("many"));
   if(wheelNames().length) return renderPeople();   // někdo pije → karty s čárkami, jinak medaile
-  const items=medalItems(PAY_CACHE,HALL_SINCE||0), half=Math.ceil(items.length/2);
-  const card=([i,l,w,v],k)=>'<div class="md" style="animation-delay:'+(k*0.08).toFixed(2)+'s"><span class="md-ico">'+i+'</span><div><div class="md-lbl">'+l+'</div><div class="md-who">'+esc(w)+'</div><div class="md-val">'+v+'</div></div></div>';
+  const items=medalItems(PAY_CACHE,HALL_SINCE||0), half=Math.ceil(items.length/2), card=mdCard;
   setHTML($("#medL"), items.length ? '<div class="mt">🎖️ Medaile síně slávy</div>'+items.slice(0,half).map(card).join("") : "");
   setHTML($("#medR"), items.length>1 ? '<div class="mt">🎖️ Medaile síně slávy</div>'+items.slice(half).map((x,k)=>card(x,k+half)).join("") : "");
 }
@@ -553,7 +553,7 @@ function tick(){
 let busy=false, again=false;
 async function refresh(){
   if(busy){ again=true; return; } busy=true;
-  try{ await loadAll(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
+  try{ await loadAll(); checkNewBeers(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
   busy=false; tick(); if(again){ again=false; refresh(); }
 }
 // živé změny z databáze (čárka, platba, nový sud, změna termínu) + pojistka každou minutu
@@ -665,7 +665,40 @@ function renderPeople(){
   const half=Math.ceil(list.length/2);
   ["#medL","#medR"].forEach(id=>$(id).classList.toggle("many",list.length>8));
   setHTML($("#medL"),'<div class="mt">🍻 Právě se pije</div>'+list.slice(0,half).map(card).join(""));
-  setHTML($("#medR"),list.length>1?'<div class="mt">🍻 Právě se pije</div>'+list.slice(half).map((x,k)=>card(x,k+half)).join(""):"");
+  // medaile „Nejstarší dluh“ zůstává i během večera – dole v pravém sloupci (ten je kratší nebo stejný)
+  const debt=medalItems(PAY_CACHE,HALL_SINCE||0).find(x=>x[1]==="Nejstarší dluh");
+  setHTML($("#medR"),(list.length>1?'<div class="mt">🍻 Právě se pije</div>'+list.slice(half).map((x,k)=>card(x,k+half)).join(""):"")
+    +(debt?(list.length>1?'':'<div class="mt">🎖️ Medaile síně slávy</div>')+mdCard(debt,list.length):""));
+}
+
+// ---- zvuk při novém pivu: stejná hláška jako v aplikaci (velké / malé pivo) ----
+let AC=null;
+function audioCtx(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ AC=null; } } return AC; }
+function makeClip(url){
+  const c={buf:null};
+  try{ fetch(url).then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(ab=>{ const ac=audioCtx(); if(!ac) return;
+    const done=b=>{ c.buf=b; }; const pr=ac.decodeAudioData(ab,done,()=>{}); if(pr&&pr.then) pr.then(done).catch(()=>{}); }).catch(()=>{}); }catch(e){}
+  return c;
+}
+const CLIP_LARGE=makeClip("hlaska.mp3"), CLIP_SMALL=makeClip("hlaska-male.mp3");
+let CLIP_SRC=null;
+function playPraise(small){
+  const ac=audioCtx(), c=small?CLIP_SMALL:CLIP_LARGE; if(!ac || !c.buf) return;
+  try{ if(ac.state!=="running"){ const pr=ac.resume(); if(pr&&pr.catch) pr.catch(()=>{}); }
+    try{ if(CLIP_SRC) CLIP_SRC.stop(); }catch(e){}
+    const src=ac.createBufferSource(); src.buffer=c.buf; src.connect(ac.destination); src.start(0); CLIP_SRC=src; }catch(e){}
+}
+// kdyby prohlížeč zvuk bez kliknutí nepustil, odemkne ho první klik na tapetu
+["click","keydown"].forEach(t=>document.addEventListener(t,()=>{ const ac=audioCtx(); if(ac && ac.state!=="running"){ try{ ac.resume(); }catch(e){} } },{capture:true,passive:true}));
+// nové čárky poznáme podle času: co jsme ještě neviděli a vzniklo před chvílí (ne při prvním načtení ani po zaplacení)
+let SEEN_MARKS=null;
+function checkNewBeers(){
+  const all=[]; Object.keys(TABS).forEach(n=>tabMarks(TABS[n]).forEach(m=>{ if(m&&m.t) all.push(m); }));
+  (PAY_CACHE||[]).forEach(r=>{ if(Array.isArray(r.mk)) r.mk.forEach(m=>{ if(m&&m.t) all.push(m); }); });
+  const first=SEEN_MARKS===null; if(first) SEEN_MARKS=new Set();
+  const now=Date.now(), fresh=all.filter(m=>!SEEN_MARKS.has(m.t) && now-m.t<3*MIN).sort((a,b)=>a.t-b.t);
+  all.forEach(m=>SEEN_MARKS.add(m.t));
+  if(!first && fresh.length) playPraise(fresh[fresh.length-1].s==="small");
 }
 
 // ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
