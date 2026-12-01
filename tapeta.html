@@ -225,9 +225,9 @@
   </div>
 
   <div id="hey" aria-live="polite">
-    <div class="h1">Pecháček přišel,</div>
-    <div class="h1 hl">hurá!</div>
-    <div class="h2">🎉 🍻 🥳 🍻 🎉</div>
+    <div class="h1" style="font-size:118px">Martin Ivan je mamlas</div>
+    <div class="h1 hl" style="font-size:96px">a Jarda Hovorka mě prudí</div>
+    <div class="h2">😜 🍻 😜</div>
     <div class="h3">Studovna u Drobka · od léta Páně 2019</div>
   </div>
 
@@ -650,10 +650,10 @@ function renderDrinkers(){
 }
 
 // ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
-const HEY_FROM=1795550142003, HEY_LEN=5*MIN, HEY_MAX=HEY_FROM+16*MIN, PAGE_START=Date.now();
+const HEY_FROM=1796151779000, HEY_LEN=5*MIN, HEY_MAX=HEY_FROM+16*MIN, PAGE_START=Date.now();
 function heyActive(){
   const now=Date.now(); if(now<HEY_FROM || now>HEY_MAX) return false;
-  let fs=0; try{ fs=+localStorage.getItem("studovna_hey3")||0; if(!fs){ fs=now; localStorage.setItem("studovna_hey3",String(fs)); } }catch(e){ fs=PAGE_START; }
+  let fs=0; try{ fs=+localStorage.getItem("studovna_hey4")||0; if(!fs){ fs=now; localStorage.setItem("studovna_hey4",String(fs)); } }catch(e){ fs=PAGE_START; }
   return now<fs+HEY_LEN;
 }
 function heyTick(){ $("#hey").classList.toggle("on",heyActive()); }
