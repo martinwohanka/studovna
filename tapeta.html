@@ -42,9 +42,12 @@
     box-shadow:0 40px 100px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:border-color .3s,box-shadow .3s}
   .count:hover{border-color:rgba(245,185,66,.45);box-shadow:0 40px 100px rgba(0,0,0,.55),0 0 0 6px rgba(245,185,66,.06)}
   .lbl{font-size:20px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-2)}
+  .lbl.live-now{color:var(--green);display:inline-flex;align-items:center;gap:12px}
+  .lbl.live-now i{width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 14px var(--green);animation:blink 1.6s ease-in-out infinite}
   .clock{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:118px;letter-spacing:-.02em;line-height:1.08;margin:8px 0 6px;
     background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
   .when{font-size:27px;color:var(--txt-2)}
+  .when b{color:var(--amber);font-weight:700}
   .when .sess-day{color:var(--red);font-weight:700;text-transform:capitalize}
   .lower{margin-top:30px;padding-top:30px;border-top:1px solid var(--line);display:flex;justify-content:center;align-items:center;gap:36px}
   .keg-line{font-size:20px;color:var(--txt-2);line-height:1.45;flex:1 1 auto;min-width:0}
@@ -241,7 +244,7 @@
   </div>
 
   <section class="count">
-    <div class="lbl">Do dalšího meetingu zbývá</div>
+    <div class="lbl" id="clockLbl">Do dalšího meetingu zbývá</div>
     <div class="clock" id="clock">…</div>
     <div class="when" id="sessionWhen"></div>
     <div class="lower">
@@ -579,15 +582,34 @@ function renderMedals(){
   setHTML($("#medL"), items.length ? '<div class="mt">🎖️ Medaile síně slávy</div>'+items.slice(0,half).map(card).join("") : "");
   setHTML($("#medR"), items.length>1 ? '<div class="mt">🎖️ Medaile síně slávy</div>'+items.slice(half).map((x,k)=>card(x,k+half)).join("") : "");
 }
+// Právě probíhající meeting: poslední termín (o týden dřív než příští), od jeho zahájení do půlnoci téhož dne
+function currentSession(now){
+  const prev=new Date(nextSession()); prev.setDate(prev.getDate()-7);
+  const end=new Date(prev); end.setHours(24,0,0,0);
+  return (now>=prev && now<end) ? {start:prev,end} : null;
+}
 function tick(){
-  const t=nextSession(), diff=t-new Date();
+  const now=new Date(), cur=currentSession(now);
+  const ok=LAST_OK && Date.now()-LAST_OK<5*MIN;
+  $("#live").classList.toggle("off",!ok);
+  $("#liveTxt").textContent= ok ? "živě · aktualizováno v "+fmtHM(LAST_OK) : (LAST_OK?"bez spojení · data z "+fmtHM(LAST_OK):"připojuji se…");
+  if(cur){
+    // místo odpočtu: kolik meeting už běží (počítá nahoru) a kolik zbývá do půlnoci
+    const run=now-cur.start, left=cur.end-now, s=cur.start;
+    const hh=Math.floor(run/3600000),mm=Math.floor(run%3600000/60000),ss=Math.floor(run%60000/1000);
+    const lh=Math.floor(left/3600000), lm=Math.floor(left%3600000/60000);
+    setHTML($("#clockLbl"),'<i></i>Právě probíhá meeting · běží');
+    $("#clockLbl").classList.add("live-now");
+    $("#clock").textContent=hh+" h "+p2(mm)+" m "+p2(ss)+" s";
+    setHTML($("#sessionWhen"),'🍻 <span class="sess-day">'+DAY_NAMES[s.getDay()]+'</span> · zahájeno v '+s.getHours()+":"+p2(s.getMinutes())+' · do půlnoci ještě <b>'+(lh?lh+" h "+lm+" min":lm+" min")+'</b>');
+    return;
+  }
+  const t=nextSession(), diff=t-now;
+  setHTML($("#clockLbl"),"Do dalšího meetingu zbývá"); $("#clockLbl").classList.remove("live-now");
   setHTML($("#sessionWhen"),'📅 <span class="sess-day">'+DAY_NAMES[t.getDay()]+'</span> '+t.getDate()+". "+(t.getMonth()+1)+". "+t.getFullYear()+" · "+p2(t.getHours())+":"+p2(t.getMinutes()));
   if(diff<=0){ $("#clock").textContent="Je čas! 🍺"; return; }
   const dd=Math.floor(diff/86400000),hh=Math.floor(diff%86400000/3600000),mm=Math.floor(diff%3600000/60000),ss=Math.floor(diff%60000/1000);
   $("#clock").textContent=dd+" d "+hh+" h "+mm+" m "+ss+" s";
-  const ok=LAST_OK && Date.now()-LAST_OK<5*MIN;
-  $("#live").classList.toggle("off",!ok);
-  $("#liveTxt").textContent= ok ? "živě · aktualizováno v "+fmtHM(LAST_OK) : (LAST_OK?"bez spojení · data z "+fmtHM(LAST_OK):"připojuji se…");
 }
 let busy=false, again=false;
 async function refresh(){
