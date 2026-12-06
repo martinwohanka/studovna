@@ -91,6 +91,8 @@
   .hall-pie{flex:none;width:430px;padding-left:36px;border-left:1px solid var(--line);display:grid;grid-template-columns:170px 1fr;gap:16px;align-items:center;text-align:left}
   .hall-pie[hidden]{display:none}
   .hall-pie .hp-title{grid-column:1/-1;font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-2)}
+  .hall-pie .hp-since{grid-column:1/-1;margin-top:-10px;font-size:15px;color:var(--txt-2)}
+  .hall-pie .hp-since b{color:var(--txt);font-weight:600}
   .hall-pie svg{width:170px;height:170px;display:block;overflow:visible}
   .hall-pie .hp-seg{cursor:pointer;transition:opacity .2s,transform .2s;transform-origin:95px 95px}
   .hall-pie.hl .hp-seg{opacity:.35}
@@ -544,7 +546,7 @@ function renderHallPie(h,names){
     segs+=`<path class="hp-seg" data-i="${i}" d="${d}" fill="${x.color}" stroke="#131518" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd"><title>${esc(x.name)}: ${x.val} Kč (${pct(x.val)})</title></path>`;
     a=a2;
   });
-  box.innerHTML=`<div class="hp-title">🥧 Kdo kolik propil</div>
+  box.innerHTML=`<div class="hp-title">🥧 Kdo kolik propil</div>${hallSinceHTML()}
     <svg viewBox="0 0 190 190" role="img" aria-label="Koláčový graf podílu na útratě v síni slávy">${segs}
       <text class="hp-c1" x="${C}" y="${C+4}" text-anchor="middle">${total} Kč</text>
       <text class="hp-c2" x="${C}" y="${C+22}" text-anchor="middle">celkem</text></svg>
@@ -565,6 +567,13 @@ function renderHallPie(h,names){
     el.addEventListener("click",()=>{ cur=(cur===i?null:i); HP_SEL=cur==null?null:items[cur].name; show(cur); });   // ťuknutí na mobilu
   });
 }
+// od kdy se síň slávy počítá (stejně jako v aplikaci: „🗓️ vedeno od 21. 11. 2026 · 15 dní“)
+function hallSinceHTML(){
+  if(!HALL_SINCE) return "";
+  const d=new Date(HALL_SINCE), sod=x=>{ const c=new Date(x); c.setHours(0,0,0,0); return c.getTime(); };
+  const n=Math.max(0,Math.round((sod(Date.now())-sod(HALL_SINCE))/86400000));
+  return '<div class="hp-since">🗓️ vedeno od <b>'+d.getDate()+". "+(d.getMonth()+1)+". "+d.getFullYear()+'</b> · '+(n===0?"od dneška":n+" "+plDay(n))+'</div>';
+}
 function renderPie(){
   const since=HALL_SINCE||0, h={};
   PAY_CACHE.forEach(r=>{ const p=hallPart(r,since); if(!p || !(p.large+p.small)) return;
@@ -572,7 +581,7 @@ function renderPie(){
     x.large+=p.large; x.small+=p.small; x.paid+=p.paid; x.beers=Math.round((x.large+x.small*0.6)*10)/10; });
   const cnt=n=>{ const c=hallCounts(h[n]); return c.large+c.small; };
   const names=Object.keys(h).sort((a,b)=>(h[b].paid-h[a].paid)||(cnt(b)-cnt(a))||a.localeCompare(b,"cs"));
-  const key=JSON.stringify(names.map(n=>[n,h[n].paid]));
+  const key=JSON.stringify(names.map(n=>[n,h[n].paid]))+hallSinceHTML();   // i změna dne („vedeno 15 dní“)
   if(renderPie.key===key) return;   // bez změny nepřekreslovat (ať nezmizí zvýraznění pod myší)
   renderPie.key=key; renderHallPie(h,names);
 }
