@@ -124,6 +124,11 @@
   .md-val b{color:var(--amber);font-weight:700}
   @keyframes mdIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
   /* kolo štěstí: ikonka vpravo nahoře, kolo přes celou tapetu */
+  /* aktuální čas vlevo nahoře (protějšek kola štěstí) */
+  .now{position:absolute;top:74px;left:64px;z-index:20;text-align:left}
+  .now-t{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:72px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--txt)}
+  .now-t i{font-style:normal;animation:blink 2s steps(1) infinite}
+  .now-d{margin-top:8px;font-size:15px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-2)}
   .wbtn{position:absolute;top:78px;right:64px;z-index:20;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;
     background:none;border:0;color:var(--txt-2);font:600 13px Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase}
   .wbtn span{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;font-size:50px;line-height:1;
@@ -260,6 +265,7 @@
   <div class="meds l" id="medL"></div>
   <div class="meds r" id="medR"></div>
 
+  <div class="now" aria-label="Aktuální čas"><div class="now-t" id="nowT"></div><div class="now-d" id="nowD"></div></div>
   <button class="wbtn" id="wheelBtn" type="button" title="Kolo štěstí – kdo platí rundu?"><span>🎡</span>Kolo štěstí</button>
   <div id="wheel" role="dialog" aria-label="Kolo štěstí">
     <div class="wt">🎡 Kdo platí rundu?</div>
@@ -606,6 +612,8 @@ function currentSession(now){
 }
 function tick(){
   const now=new Date(), cur=currentSession(now);
+  setHTML($("#nowT"),now.getHours()+'<i>:</i>'+p2(now.getMinutes()));
+  setHTML($("#nowD"),DAY_NAMES[now.getDay()]+" "+now.getDate()+". "+(now.getMonth()+1)+".");
   const ok=LAST_OK && Date.now()-LAST_OK<5*MIN;
   $("#live").classList.toggle("off",!ok);
   $("#liveTxt").textContent= ok ? "živě · aktualizováno v "+fmtHM(LAST_OK) : (LAST_OK?"bez spojení · data z "+fmtHM(LAST_OK):"připojuji se…");
