@@ -172,6 +172,10 @@
   .pc-t svg{display:block;overflow:visible}
   .pc-t line{stroke-linecap:round}
   .pc-i{font-size:14px;color:var(--txt-2)}
+  .pc.paid{background:rgba(18,21,27,.5);border-color:rgba(61,220,132,.35)}
+  .pc.paid .pc-nm,.pc.paid .pc-t{opacity:.7}
+  .pc-ok{display:inline-block;flex:none;align-self:center;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:.02em;
+    color:var(--green);background:rgba(61,220,132,.12);border:1px solid rgba(61,220,132,.4);vertical-align:1px}
   .pc-i b{color:var(--amber);font-weight:700}
   .meds.many .pc{padding:11px 16px 10px}.meds.many .pc-nm{font-size:22px}.meds.many .pc-n{font-size:32px}.meds.many .pc-t{margin:6px 0 4px;min-height:26px}
   /* smazané pivo: celá tapeta na chvíli zčervená */
@@ -599,7 +603,7 @@ const mdCard=([i,l,w,v],k)=>'<div class="md'+cardNew("m:"+l)+'" style="animation
 function renderMedals(){ CARD_CUR=new Set(); renderSides(); CARD_PREV=CARD_CUR; }
 function renderSides(){
   ["#medL","#medR"].forEach(id=>$(id).classList.remove("many"));
-  if(wheelNames().length) return renderPeople();   // někdo pije → karty s čárkami, jinak medaile
+  if(eveningPeople().length) return renderPeople();   // dnes se pije → karty s čárkami, jinak medaile
   const items=medalItems(PAY_CACHE,HALL_SINCE||0), half=Math.ceil(items.length/2), card=mdCard;
   setHTML($("#medL"), items.length ? '<div class="mt">🎖️ Medaile síně slávy</div>'+items.slice(0,half).map(card).join("") : "");
   setHTML($("#medR"), items.length>1 ? '<div class="mt">🎖️ Medaile síně slávy</div>'+items.slice(half).map((x,k)=>card(x,k+half)).join("") : "");
@@ -744,19 +748,29 @@ function tallySVG(ms){
     return '<svg width="46" height="34" viewBox="0 0 46 34">'+l+'</svg>';
   }).join("");
 }
+// Všichni, kdo dnes večer pili – i ti, kdo už zaplatili (ti mají štítek „má zaplaceno“)
+function eveningPeople(){
+  const names=new Map();   // normalizované jméno → jak ho zobrazit (přednost má jméno z lístku)
+  (PAY_CACHE||[]).forEach(r=>{ if(r && r.name) names.set(normName(r.name),r.name); });
+  Object.keys(TABS).forEach(n=>names.set(normName(n),n));
+  const out=[];
+  names.forEach(n=>{ const ms=tonight(personMarks(n)).sort((a,b)=>a.t-b.t); if(!ms.length) return;
+    out.push({n,ms,paid:!tonight(tabMarks(TABS[n])).length}); });
+  return out;
+}
 function renderPeople(){
-  const list=wheelNames().map(n=>({n,ms:tonight(personMarks(n)).sort((a,b)=>a.t-b.t)})).sort((a,b)=>b.ms.length-a.ms.length||a.n.localeCompare(b.n,"cs"));
+  const list=eveningPeople().sort((a,b)=>b.ms.length-a.ms.length||a.paid-b.paid||a.n.localeCompare(b.n,"cs"));
   const now=Date.now(), top=list.length?list[0].ms.length:0;
   const card=(x,k)=>{ const c=x.ms.length, last=x.ms[c-1].t, sm=x.ms.filter(m=>m.s==="small").length, ago=Math.max(0,Math.round((now-last)/MIN));
-    return '<div class="pc'+cardNew("p:"+x.n)+(c===top&&list.length>1?' top':'')+'" style="animation-delay:'+(k*0.07).toFixed(2)+'s"><div class="pc-h"><span class="pc-nm">'+esc(x.n)+'</span><span class="pc-n">'+c+'</span><span class="pc-u">'+plBeer(c)+'</span></div>'
+    return '<div class="pc'+cardNew("p:"+x.n)+(x.paid?' paid':(c===top&&list.length>1?' top':''))+'" style="animation-delay:'+(k*0.07).toFixed(2)+'s"><div class="pc-h"><span class="pc-nm">'+esc(x.n)+'</span>'+(x.paid?'<span class="pc-ok">✅ má zaplaceno</span>':'')+'<span class="pc-n">'+c+'</span><span class="pc-u">'+plBeer(c)+'</span></div>'
       +'<div class="pc-t">'+tallySVG(x.ms)+'</div>'
-      +'<div class="pc-i">od <b>'+fmtHM(x.ms[0].t)+'</b> · poslední '+(ago<1?'<b>právě teď</b>':'před <b>'+(ago<60?ago+' min':fmtDur(now-last))+'</b>')+(sm?' · '+sm+'× malé':'')+'</div></div>'; };
+      +'<div class="pc-i">od <b>'+fmtHM(x.ms[0].t)+'</b> · poslední '+(ago<1?'<b>právě teď</b>':'před <b>'+(ago<60?ago+' min':fmtDur(now-last))+'</b>')+(sm&&!x.paid?' · '+sm+'× malé':'')+'</div></div>'; };
   const half=Math.ceil(list.length/2);
   ["#medL","#medR"].forEach(id=>$(id).classList.toggle("many",list.length>8));
-  setHTML($("#medL"),'<div class="mt">🍻 Právě se pije</div>'+list.slice(0,half).map(card).join(""));
+  setHTML($("#medL"),'<div class="mt">🍻 Dnešní večer</div>'+list.slice(0,half).map(card).join(""));
   // medaile „Nejstarší dluh“ zůstává i během večera – dole v pravém sloupci (ten je kratší nebo stejný)
   const debt=medalItems(PAY_CACHE,HALL_SINCE||0).find(x=>x[1]==="Nejstarší dluh");
-  setHTML($("#medR"),(list.length>1?'<div class="mt">🍻 Právě se pije</div>'+list.slice(half).map((x,k)=>card(x,k+half)).join(""):"")
+  setHTML($("#medR"),(list.length>1?'<div class="mt">🍻 Dnešní večer</div>'+list.slice(half).map((x,k)=>card(x,k+half)).join(""):"")
     +(debt?(list.length>1?'':'<div class="mt">🎖️ Medaile síně slávy</div>')+mdCard(debt,list.length):""));
 }
 
