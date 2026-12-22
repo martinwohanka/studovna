@@ -215,6 +215,12 @@
     9%{transform:translate(-50%,-50%) scale(1) rotate(0)}93%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.96)}}
   .conf{z-index:56}
   @media (prefers-reduced-motion:reduce){.bt,.celeb{animation-duration:.01s;animation-iteration-count:1}}
+  /* dočasná fotka přes celou tapetu */
+  #pic{position:absolute;inset:0;z-index:52;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(1100px 700px at 50% 50%,rgba(20,16,10,.85),rgba(10,12,16,.95));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  #pic.on{display:flex;animation:heyIn 1.2s ease both}
+  #pic img{height:940px;max-width:1700px;object-fit:contain;border-radius:28px;border:2px solid rgba(245,185,66,.45);
+    box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 0 12px rgba(245,185,66,.06)}
   /* dočasný vzkaz přes celou tapetu */
   #hey{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;
     background:radial-gradient(1100px 700px at 50% 50%,rgba(20,16,10,.82),rgba(10,12,16,.94));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
@@ -279,6 +285,8 @@
   </div>
 
   <div id="redflash"></div>
+
+  <div id="pic"><img alt="" data-src="foto-tapeta.jpg"></div>
 
   <div id="hey" aria-live="polite">
     <div class="h1">Vítej Míšo</div>
@@ -909,6 +917,18 @@ function playBlup(){
       osc.connect(g); g.connect(ac.destination); osc.start(t+o); osc.stop(t+o+.4); });
     [[.8,330],[1.05,262],[1.3,196]].forEach(([o,f])=>tone(ac,f,t+o,.32,"triangle",.1)); }catch(e){}
 }
+
+// ---- dočasná fotka: 5 minut od chvíle, kdy si ji tapeta stáhne (nejpozději do PIC_MAX) ----
+const PIC_FROM=1797969850000, PIC_LEN=5*MIN, PIC_MAX=PIC_FROM+16*MIN, PIC_START=Date.now();
+function picActive(){
+  const now=Date.now(); if(now<PIC_FROM || now>PIC_MAX) return false;
+  let fs=0; try{ fs=+localStorage.getItem("studovna_pic1")||0; if(!fs){ fs=now; localStorage.setItem("studovna_pic1",String(fs)); } }catch(e){ fs=PIC_START; }
+  return now<fs+PIC_LEN;
+}
+function picTick(){ const on=picActive(), el=$("#pic"), img=el.querySelector("img");
+  if(on && !img.src) img.src=img.dataset.src;   // fotka se stahuje, jen když se má ukázat
+  el.classList.toggle("on",on); }
+picTick(); setInterval(picTick,15000);
 
 // ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
 const HEY_FROM=1797967667000, HEY_LEN=5*MIN, HEY_MAX=HEY_FROM+16*MIN, PAGE_START=Date.now();
