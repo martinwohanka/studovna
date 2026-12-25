@@ -9,6 +9,7 @@
 --   - vzkaz visí 5 minut a po tu dobu ho nikdo nepřepíše
 --   - uložený je vždy jen poslední vzkaz (suggestions, klíč __wall__)
 --  Přímý zápis do tabulek zůstává zakázaný.
+--  Dál přidá admin_wall_clear: smazání vzkazu z administrace (jen s heslem).
 -- =====================================================================
 
 begin;
@@ -49,7 +50,28 @@ end $$;
 revoke all on function public.wall_say(text, text) from public;
 grant execute on function public.wall_say(text, text) to anon, authenticated;
 
+-- Smazání vzkazu z administrace. p_ts = který vzkaz admin viděl; kdyby ho mezitím
+-- vystřídal jiný, nesmaže se nic. Místo smazání řádku se uloží prázdný vzkaz,
+-- ať změna přes realtime spolehlivě dorazí na tapetu.
+create or replace function public.admin_wall_clear(p_pw text, p_ts bigint)
+returns boolean
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  perform public._admin_require(p_pw);
+  perform pg_advisory_xact_lock(hashtext('studovna_wall'));
+  if (public._get_setting('__wall__')::jsonb->>'ts')::bigint is distinct from p_ts then
+    return false;
+  end if;
+  perform public._set_setting('__wall__', '{"text":"","name":"","ts":0}');
+  return true;
+end $$;
+
+revoke all on function public.admin_wall_clear(text, bigint) from public;
+grant execute on function public.admin_wall_clear(text, bigint) to anon, authenticated;
+
 commit;
 
--- Ať API (PostgREST) novou funkci zná hned, ne až po obnovení své mezipaměti
+-- Ať API (PostgREST) nové funkce zná hned, ne až po obnovení své mezipaměti
 notify pgrst, 'reload schema';

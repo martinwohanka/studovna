@@ -372,6 +372,9 @@
   .wall-foot .full{color:var(--amber)}
   .wall-msg{margin-top:10px;font-size:14px;line-height:1.45;color:var(--amber)}
   .wall-msg:empty{display:none}
+  .wall-now{font-size:14px;line-height:1.5;color:var(--txt-2);overflow-wrap:anywhere}
+  .wall-now b{color:var(--txt);font-weight:600}
+  #wallDelRow[hidden]{display:none}
   /* kolo štěstí */
   .wheel-wrap{position:relative;width:min(300px,78vw);margin:6px auto 0}
   .wheel-wrap svg{width:100%;height:auto;display:block}
@@ -810,6 +813,13 @@
           <button class="sess-save" id="priceSaveBtn" type="button">💾 Uložit cenu</button>
         </div>
         <p class="sess-note">Nová cena platí pro <b>nově</b> načárkovaná piva. Dříve načárkovaná si drží cenu z okamžiku objednání. Necháš-li cenu malého prázdnou, počítá se jako 3/5 velkého.</p>
+      </div>
+      <div class="sess-edit">
+        <label class="sess-lbl">💬 Vzkaz na tapetě</label>
+        <div class="wall-now" id="wallNow">Načítám…</div>
+        <div class="sess-actions" id="wallDelRow" hidden>
+          <button class="sess-save" id="wallDelBtn" type="button">🗑️ Smazat vzkaz</button>
+        </div>
       </div>
       <div class="admin-share">
         <button class="wa-share" id="waShareHall">🏆 Sdílet síň slávy na WhatsApp</button>
@@ -2264,7 +2274,7 @@ async function adminRpc(fn,params,kde){
   try{ res=await sb.rpc(fn,Object.assign({p_pw:pw},params||{})); }catch(e){ res={error:e}; }
   if(res.error){
     if(isAuthErr(res.error)){ adminForget(); closeAdminUI(); toast("Heslo už neplatí – přihlas se znovu 🔒"); }
-    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť migrace_v136.sql.","warn");
+    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn==="admin_wall_clear"?"migrace_v154.sql":"migrace_v136.sql")+".","warn");
     else dbFail(kde,res.error);
     return {error:res.error};
   }
@@ -2288,7 +2298,7 @@ $("#adminBtn").onclick=async()=>{
   await loadSession(); await loadPrice();
   const base=nextSession(); $("#sessDate").min=toDateInput(new Date()); $("#sessDate").value=toDateInput(base); $("#sessTime").value=toTimeInput(base); $("#priceInput").value=PRICE;
   $("#priceSmallInput").value=PRICE_SMALL||""; $("#priceSmallInput").placeholder=Math.round(PRICE*3/5)+" (3/5)";
-  $("#adminModal").style.display="flex";
+  $("#adminModal").style.display="flex"; loadWallNow();
   await loadKegStart(); await renderKeg();
 };
 // Dialog s údaji o sudu (nový i oprava) – validace názvu, objemu a času naražení
@@ -2783,6 +2793,27 @@ $("#wallClose").onclick=closeWall;
 $("#wallText").addEventListener("input",()=>{ $("#wallMsg").textContent=""; wallCount(); });
 $("#wallText").addEventListener("keydown",e=>{ if(e.key==="Enter" && !e.isComposing){ e.preventDefault(); sendWall(); } });
 $("#wallModal").addEventListener("click",e=>{ if(e.target.id==="wallModal") closeWall(); });
+
+// administrace: co teď na tapetě visí a tlačítko na smazání
+const WALL_LEN=5*MIN;
+let WALL_NOW=null;
+async function loadWallNow(){
+  let w=null, err=!sb;
+  if(sb){ try{ const {data,error}=await sb.from("suggestions").select("beer").eq("period","__wall__").limit(1);
+    if(error) throw error; w=JSON.parse((data&&data[0]&&data[0].beer)||"null"); }catch(e){ err=true; } }
+  const left=(w&&w.text)?w.ts+WALL_LEN-Date.now():0;
+  WALL_NOW=left>0?w:null;
+  $("#wallNow").innerHTML=WALL_NOW ? '<b>„'+esc(w.text)+'“</b><br>'+(w.name?esc(w.name)+" · ":"")+'zmizí za '+Math.ceil(left/MIN)+' min'
+    : (err?"Vzkaz se nepodařilo načíst.":"Teď tam žádný vzkaz není.");
+  $("#wallDelRow").hidden=!WALL_NOW;
+}
+$("#wallDelBtn").onclick=async()=>{
+  if(!WALL_NOW) return; const btn=$("#wallDelBtn"); btn.disabled=true;
+  const {data,error}=await adminRpc("admin_wall_clear",{p_ts:WALL_NOW.ts},"smazání vzkazu");
+  btn.disabled=false; if(error) return;
+  toast(data?"Vzkaz je z tapety pryč 🗑️":"Tenhle vzkaz už tam není"); loadWallNow();
+};
+setInterval(()=>{ if(!document.hidden && $("#adminModal").style.display==="flex") loadWallNow(); },10000);
 
 // Tituly a tempo závisí na čase – jednou za minutu překreslit (bez sítě)
 setInterval(()=>{ if(document.hidden) return; drawTabs(); renderKeg(false); }, 60000);
