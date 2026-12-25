@@ -215,17 +215,16 @@
     9%{transform:translate(-50%,-50%) scale(1) rotate(0)}93%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(.96)}}
   .conf{z-index:56}
   @media (prefers-reduced-motion:reduce){.bt,.celeb{animation-duration:.01s;animation-iteration-count:1}}
-  /* dočasný vzkaz přes celou tapetu */
+  /* vzkaz z aplikace přes celou tapetu */
   #hey{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;
     background:radial-gradient(1100px 700px at 50% 50%,rgba(20,16,10,.82),rgba(10,12,16,.94));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
   #hey.on{display:flex;animation:heyIn 1.2s ease both}
-  #hey .h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:150px;letter-spacing:-.035em;line-height:1.02;
-    background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 20px 60px rgba(232,118,45,.35))}
+  /* barva napevno, ne přechod – v přechodovém textu by zmizely smajlíky */
+  #hey .ht{font-family:'Space Grotesk',sans-serif;font-weight:700;letter-spacing:-.03em;line-height:1.12;max-width:1640px;overflow-wrap:anywhere;text-wrap:balance;
+    color:var(--amber);filter:drop-shadow(0 20px 60px rgba(232,118,45,.35))}
   #hey .h2{margin-top:34px;font-size:42px;color:var(--txt)}
   #hey .h3{margin-top:18px;font-size:20px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-2)}
-  #hey .hl{animation:heyBounce 2.4s ease-in-out infinite}
   @keyframes heyIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
-  @keyframes heyBounce{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-14px) rotate(-3deg)}}
   @media (prefers-reduced-motion:reduce){.bub,.kg-bub,.keg-alert,.live i,.kegbox.low .keg-gauge svg{animation:none}}
 </style>
 </head>
@@ -281,9 +280,8 @@
   <div id="redflash"></div>
 
   <div id="hey" aria-live="polite">
-    <div class="h1">Ahoj všichni,</div>
-    <div class="h1 hl" style="font-size:104px">krásný večer</div>
-    <div class="h2">a příště už se přidám 😉</div>
+    <div class="ht" id="heyText"></div>
+    <div class="h2" id="heyWho"></div>
     <div class="h3">Studovna u Drobka · od léta Páně 2019</div>
   </div>
 
@@ -389,7 +387,7 @@ addEventListener("resize",fit); fit();
   $("#bubs").innerHTML=h; })();
 
 // ---- data (jen čtení – stejné výpočty jako aplikace) ----
-let HALL_SINCE=null, SESSION_OVERRIDE=null, KEG_START=null, KEG_NAME="", KEG_SIZE=0, TABS={}, PAY_CACHE=[], LAST_OK=0;
+let HALL_SINCE=null, SESSION_OVERRIDE=null, KEG_START=null, KEG_NAME="", KEG_SIZE=0, TABS={}, PAY_CACHE=[], LAST_OK=0, WALL=null;
 function nextWed(){ const now=new Date(), d=new Date(now); d.setDate(now.getDate()+((3-now.getDay()+7)%7)); d.setHours(18,0,0,0); if(d<=now) d.setDate(d.getDate()+7); return d; }
 function nextSession(){
   if(SESSION_OVERRIDE){ const d=new Date(String(SESSION_OVERRIDE).split("|")[0]);
@@ -399,7 +397,7 @@ function nextSession(){
 async function sel(period){ const {data,error}=await sb.from("suggestions").select("beer").eq("period",period).range(0,99999); if(error) throw error; return (data||[]).map(r=>r.beer); }
 async function loadAll(){
   if(!sb) throw new Error("bez spojení");
-  const [ses,keg,pays,tabs,hall]=await Promise.all([sel("__session__"),sel("__keg__"),sel("__payment__"),sb.from("tabs").select("name,beers,marks"),sel("__hall_since__")]);
+  const [ses,keg,pays,tabs,hall,wall]=await Promise.all([sel("__session__"),sel("__keg__"),sel("__payment__"),sb.from("tabs").select("name,beers,marks"),sel("__hall_since__"),sel("__wall__")]);
   HALL_SINCE=parseInt(hall[0],10)||null;
   if(tabs.error) throw tabs.error;
   SESSION_OVERRIDE=ses[0]||null;
@@ -408,6 +406,7 @@ async function loadAll(){
     else { KEG_START=parseInt(s,10)||null; } }
   const out=[]; pays.forEach(b=>{ try{ const o=JSON.parse(b); if(o&&o.ts) out.push(o); }catch(e){} }); PAY_CACHE=out;
   const m={}; (tabs.data||[]).forEach(r=>{ m[r.name]={beers:r.beers||0, marks:Array.isArray(r.marks)?r.marks:[]}; }); TABS=m;
+  WALL=null; try{ const w=JSON.parse(wall[0]||"null"); if(w&&w.text&&w.ts) WALL=w; }catch(e){}
   LAST_OK=Date.now();
 }
 function tabMarks(rec){ return (rec&&Array.isArray(rec.marks))?rec.marks:[]; }
@@ -645,7 +644,7 @@ function tick(){
 let busy=false, again=false;
 async function refresh(){
   if(busy){ again=true; return; } busy=true;
-  try{ await loadAll(); checkNewBeers(); watchKegFall(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
+  try{ await loadAll(); heyTick(); checkNewBeers(); watchKegFall(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
   busy=false; tick(); if(again){ again=false; refresh(); }
 }
 // živé změny z databáze (čárka, platba, nový sud, změna termínu) + pojistka každou minutu
@@ -910,15 +909,18 @@ function playBlup(){
     [[.8,330],[1.05,262],[1.3,196]].forEach(([o,f])=>tone(ac,f,t+o,.32,"triangle",.1)); }catch(e){}
 }
 
-// ---- dočasný vzkaz: 5 minut od chvíle, kdy si ho tapeta stáhne (nejpozději do HEY_MAX), pak zase běžná tapeta ----
-const HEY_FROM=1798230249000, HEY_LEN=5*MIN, HEY_MAX=HEY_FROM+16*MIN, PAGE_START=Date.now();
-function heyActive(){
-  const now=Date.now(); if(now<HEY_FROM || now>HEY_MAX) return false;
-  let fs=0; try{ fs=+localStorage.getItem("studovna_hey6")||0; if(!fs){ fs=now; localStorage.setItem("studovna_hey6",String(fs)); } }catch(e){ fs=PAGE_START; }
-  return now<fs+HEY_LEN;
+// ---- vzkaz z aplikace (ikonka vlevo nahoře): 5 minut od odeslání přes celou tapetu ----
+const WALL_LEN=5*MIN;
+function heyTick(){
+  const on=!!WALL && Math.abs(Date.now()-WALL.ts)<WALL_LEN;
+  if(on){
+    const t=$("#heyText"), n=[...WALL.text].length;
+    t.textContent=WALL.text; t.style.fontSize=(n<=20?150:n<=45?118:n<=70?98:84)+"px";
+    $("#heyWho").textContent=WALL.name?"– "+WALL.name:"";
+  }
+  $("#hey").classList.toggle("on",on);
 }
-function heyTick(){ $("#hey").classList.toggle("on",heyActive()); }
-heyTick(); setInterval(heyTick,15000);
+setInterval(heyTick,1000);
 
 // ---- samoaktualizace: jednou za 5 minut se podívá, jestli na webu není nová verze tapety ----
 // (Lively drží stránku otevřenou pořád, takže by se úpravy jinak projevily až po restartu)

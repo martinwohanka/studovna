@@ -122,6 +122,8 @@
   .admin-btn:hover{color:var(--amber);border-color:var(--amber);transform:rotate(45deg);box-shadow:0 0 0 4px rgba(245,185,66,.1)}
   .admin-btn.wheel-top{right:62px;font-size:20px;line-height:1}
   .admin-btn.wheel-top:hover{transform:rotate(-60deg)}
+  .admin-btn.wall-top{right:auto;left:14px;color:var(--amber)}
+  .admin-btn.wall-top:hover{transform:scale(1.08)}
 
   /* ===== odpočet ===== */
   .count{margin-top:16px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
@@ -244,6 +246,7 @@
     .hero{padding:16px 14px 14px}
     .admin-btn{top:10px;right:10px;width:44px;height:44px}
     .admin-btn.wheel-top{right:62px}
+    .admin-btn.wall-top{right:auto;left:10px}
     .logo{width:52px;margin-bottom:4px}
     .kicker{font-size:10.5px;letter-spacing:.12em;padding:4px 11px;margin-bottom:8px}
     h1{font-size:31px;margin:0 0 10px}
@@ -360,6 +363,15 @@
   .hf-val{font-size:13px;color:var(--txt-2)}
   .hf-val b{color:var(--amber);font-weight:700}
   .hf > div{min-width:0}
+  /* vzkaz na tapetu */
+  .wall-txt{width:100%;min-height:92px;resize:none;font:500 17px/1.4 Inter,sans-serif;color:var(--txt);background:rgba(255,255,255,.05);
+    border:1px solid var(--line-2);border-radius:var(--r-md);padding:12px 14px;outline:none}
+  .wall-txt:focus{border-color:var(--amber);box-shadow:0 0 0 4px rgba(245,185,66,.12)}
+  .wall-foot{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13px;color:var(--txt-2)}
+  .wall-foot b{color:var(--txt);font-weight:600}
+  .wall-foot .full{color:var(--amber)}
+  .wall-msg{margin-top:10px;font-size:14px;line-height:1.45;color:var(--amber)}
+  .wall-msg:empty{display:none}
   /* kolo štěstí */
   .wheel-wrap{position:relative;width:min(300px,78vw);margin:6px auto 0}
   .wheel-wrap svg{width:100%;height:auto;display:block}
@@ -595,7 +607,7 @@
   @media (hover:none){
     /* iOS drží :hover i po dotyku → tlačítko by zůstalo „zvednuté“ */
     .mini:hover,.btn:hover,.btn-gold:hover,.btn-green:hover,.btn-danger:hover,.sess-save:hover,.keg-new:hover,
-    .ledger-open:hover,.wa-share:hover,.pay-csv:hover,.admin-btn:hover,.admin-btn.wheel-top:hover,.tab:hover{transform:none;box-shadow:none}
+    .ledger-open:hover,.wa-share:hover,.pay-csv:hover,.admin-btn:hover,.admin-btn.wheel-top:hover,.admin-btn.wall-top:hover,.tab:hover{transform:none;box-shadow:none}
     .tab:hover{background:var(--card);border-color:var(--line)}
     .tab.mine:hover{border-color:rgba(245,185,66,.55);box-shadow:0 0 0 3px rgba(245,185,66,.12)}
     /* Rozmazané pozadí (backdrop-filter) nad pohyblivými bublinkami musí Safari
@@ -647,6 +659,13 @@
   <div class="wrap">
 
     <header class="hero">
+      <button class="admin-btn wall-top" id="wallBtn" type="button" title="Vzkaz na tapetu" aria-label="Vzkaz na tapetu">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 3h14a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 19 17h-7l-4.5 4v-4H5a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 5 3z"/>
+          <path d="M8.5 7.5h5.5v6H8.5zM14 9h1.2a1.3 1.3 0 0 1 1.3 1.3v.6a1.3 1.3 0 0 1-1.3 1.3H14"/>
+          <path d="M8.5 7.4a1.4 1.4 0 0 1 1.6-1.6 1.6 1.6 0 0 1 2.7 0A1.4 1.4 0 0 1 14 7.4" fill="currentColor"/>
+        </svg>
+      </button>
       <button class="admin-btn wheel-top" id="wheelBtn" type="button" title="Kolo štěstí – kdo platí rundu?" aria-label="Kolo štěstí – kdo platí rundu?">🎡</button>
       <button class="admin-btn" id="adminBtn" title="Administrace" aria-label="Administrace">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -721,6 +740,20 @@
   </div>
 
   <div class="toast" id="toast"></div>
+
+  <div class="modal" id="wallModal">
+    <div class="modal-card" style="max-width:420px">
+      <h3>🍺 Vzkaz na tapetu</h3>
+      <p class="modal-hint">Napiš pár slov a na <b>5 minut</b> se objeví přes celou tapetu ve Studovně. Uvidí to všichni, tak ať je to v dobrém. 😉</p>
+      <textarea class="wall-txt" id="wallText" maxlength="100" rows="3" placeholder="Třeba: Ahoj všichni, dorazím v osm!" aria-label="Text vzkazu"></textarea>
+      <div class="wall-foot"><span>Podpis: <b id="wallWho"></b></span><span id="wallCnt">0 / 100</span></div>
+      <div class="wall-msg" id="wallMsg" role="status"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="wallClose" type="button">Zrušit</button>
+        <button class="btn-gold" id="wallSend" type="button">Poslat na tapetu</button>
+      </div>
+    </div>
+  </div>
 
   <div class="modal" id="wheelModal">
     <div class="modal-card" style="max-width:400px">
@@ -2718,10 +2751,43 @@ $("#wheelBtn").onclick=openWheel;
 $("#wheelSpin").onclick=spinWheel;
 $("#wheelClose").onclick=()=>{ $("#wheelModal").style.display="none"; };
 $("#wheelModal").addEventListener("click",e=>{ if(e.target.id==="wheelModal" && !WHEEL.busy) e.currentTarget.style.display="none"; });
+
+// ---- vzkaz na tapetu: kdokoli pošle krátký text, tapeta ho 5 minut ukazuje ----
+// Délku, dobu i to, že se vzkazy nepřepisují, hlídá databáze (wall_say, migrace_v154.sql).
+const WALL_MAX=100;
+let WALL_BUSY=false;
+function wallCount(){ const n=$("#wallText").value.length, c=$("#wallCnt"); c.textContent=n+" / "+WALL_MAX; c.classList.toggle("full",n>=WALL_MAX); }
+function closeWall(){ $("#wallModal").style.display="none"; }
+async function openWall(){
+  const me=rememberedName()||await requestName(); if(!me) return;
+  $("#wallWho").textContent=me; $("#wallMsg").textContent=""; wallCount();
+  $("#wallModal").style.display="flex"; setTimeout(()=>$("#wallText").focus(),60);
+}
+async function sendWall(){
+  if(WALL_BUSY) return;
+  const text=$("#wallText").value.replace(/\s+/g," ").trim(), msg=$("#wallMsg"), btn=$("#wallSend");
+  if(!text){ msg.textContent="Napiš nejdřív nějaký vzkaz 🙂"; return; }
+  if(!sb){ msg.textContent="Teď to nejde – chybí spojení s databází."; return; }
+  WALL_BUSY=true; btn.disabled=true; msg.textContent="";
+  let res; try{ res=await sb.rpc("wall_say",{p_text:text,p_name:rememberedName()}); }catch(e){ res={error:e}; }
+  WALL_BUSY=false; btn.disabled=false;
+  const d=res.data;
+  if(res.error || !d){ msg.textContent=missingFnErr(res.error) ? "Vzkazy ještě nejsou v databázi zapnuté (chybí migrace_v154.sql)." : "Vzkaz se nepodařilo poslat. Zkus to prosím znovu."; return; }
+  if(d.ok){ $("#wallText").value=""; closeWall(); toast("Vzkaz letí na tapetu 🍻"); return; }
+  if(d.reason==="busy") msg.textContent="Na tapetě teď visí vzkaz"+(d.name?" (podpis: "+d.name+")":"")+". Volno bude za "+Math.max(1,Math.ceil(d.left/MIN))+" min, text ti tu zatím zůstane.";
+  else msg.textContent="Vzkaz je moc dlouhý, vejde se "+WALL_MAX+" znaků.";
+}
+$("#wallBtn").onclick=openWall;
+$("#wallSend").onclick=sendWall;
+$("#wallClose").onclick=closeWall;
+$("#wallText").addEventListener("input",()=>{ $("#wallMsg").textContent=""; wallCount(); });
+$("#wallText").addEventListener("keydown",e=>{ if(e.key==="Enter" && !e.isComposing){ e.preventDefault(); sendWall(); } });
+$("#wallModal").addEventListener("click",e=>{ if(e.target.id==="wallModal") closeWall(); });
+
 // Tituly a tempo závisí na čase – jednou za minutu překreslit (bez sítě)
 setInterval(()=>{ if(document.hidden) return; drawTabs(); renderKeg(false); }, 60000);
 
-const APP_VERSION_CODE = "v1.53";
+const APP_VERSION_CODE = "v1.54";
 const CHANGELOG_URL = "changelog.json";
 let CHANGELOG = [], APP_VERSION = APP_VERSION_CODE;
 async function loadChangelog(){
