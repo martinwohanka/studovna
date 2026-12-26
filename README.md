@@ -8,7 +8,7 @@ Jednostránková webová appka (rozpitá piva, síň slávy, sud, platby přes Q
 
 ## Databáze (Supabase)
 
-Schéma, funkce a oprávnění jsou v SQL migracích – spouští se ručně v Supabase → SQL Editor, **v tomto pořadí**: `migrace_v136.sql` (heslo, admin funkce, RLS), `migrace_v138.sql` (atomické čárkování), `migrace_v154.sql`, `migrace_v155.sql` a `migrace_v156.sql` (vzkazy na tapetu, fronta, historie). Když spouštíš znovu v136, pusť po ní i v138, jinak zůstane povolený přímý zápis do lístků. Na web se SQL soubory nenahrávají. Heslo administrace je v databázi jen jako bcrypt hash; nastavení/změna hesla je popsaná na konci téhož souboru. Všechny admin operace jdou přes RPC funkce, které heslo ověřují; anon klíč smí jen číst, čárkovat a poslat vzkaz na tapetu.
+Schéma, funkce a oprávnění jsou v SQL migracích – spouští se ručně v Supabase → SQL Editor, **v tomto pořadí**: `migrace_v136.sql` (heslo, admin funkce, RLS), `migrace_v138.sql` (atomické čárkování), `migrace_v154.sql`, `migrace_v155.sql`, `migrace_v156.sql` a `migrace_v157.sql` (vzkazy na tapetu, fronta, historie, fotky). Když spouštíš znovu v136, pusť po ní i v138, jinak zůstane povolený přímý zápis do lístků. Na web se SQL soubory nenahrávají. Heslo administrace je v databázi jen jako bcrypt hash; nastavení/změna hesla je popsaná na konci téhož souboru. Všechny admin operace jdou přes RPC funkce, které heslo ověřují; anon klíč smí jen číst, čárkovat a poslat vzkaz na tapetu.
 
 ## Automatický deploy na FTP
 

@@ -370,13 +370,22 @@
   .wall-foot{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:13px;color:var(--txt-2)}
   .wall-foot b{color:var(--txt);font-weight:600}
   .wall-foot .full{color:var(--amber)}
+  .wall-add{width:100%;margin-top:12px;padding:11px 14px;font:600 14px Inter,sans-serif;color:var(--txt);cursor:pointer;
+    background:rgba(255,255,255,.04);border:1px dashed var(--line-2);border-radius:var(--r-md)}
+  .wall-add:disabled{opacity:.6}
+  .wall-pic{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:13px;line-height:1.45;color:var(--txt-2)}
+  .wall-pic[hidden],.wall-add[hidden]{display:none}
+  .wall-pic img{width:96px;height:72px;flex:none;object-fit:cover;border-radius:10px;border:1px solid var(--line-2)}
+  .wall-pic span{flex:1}
+  .wall-thumb{flex:none;width:56px;height:44px;object-fit:cover;border-radius:8px;background:rgba(255,255,255,.06)}
+  .wall-item > div{flex:1;min-width:0}
   .wall-msg{margin-top:10px;font-size:14px;line-height:1.45;color:var(--amber)}
   .wall-msg:empty{display:none}
   .wall-now{font-size:14px;line-height:1.5;color:var(--txt-2);overflow-wrap:anywhere}
   .wall-now b{color:var(--txt);font-weight:600}
   .wall-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
   .wall-item:first-child{border-top:0;padding-top:0}
-  .wall-del{flex:none;width:44px;height:44px;font-size:18px;cursor:pointer;border-radius:12px;border:1px solid var(--line-2);background:rgba(255,255,255,.04)}
+  .wall-del{flex:none;color:var(--txt);width:44px;height:44px;font-size:18px;cursor:pointer;border-radius:12px;border:1px solid var(--line-2);background:rgba(255,255,255,.04)}
   .wall-del:disabled{opacity:.5}
   /* kolo štěstí */
   .wheel-wrap{position:relative;width:min(300px,78vw);margin:6px auto 0}
@@ -752,9 +761,13 @@
   <div class="modal" id="wallModal">
     <div class="modal-card" style="max-width:420px">
       <h3>🍺 Vzkaz na tapetu</h3>
-      <p class="modal-hint">Napiš pár slov a na <b>1 minutu</b> se objeví přes celou tapetu ve Studovně. Když tam už nějaký vzkaz je, zařadí se ten tvůj do fronty. Uvidí to všichni, tak ať je to v dobrém. 😉</p>
+      <p class="modal-hint">Napiš pár slov nebo přidej fotku a na <b>1 minutu</b> se to objeví přes celou tapetu ve Studovně. Když tam už nějaký vzkaz je, počká ten tvůj ve frontě. Uvidí to všichni, tak ať je to v dobrém. 😉</p>
       <textarea class="wall-txt" id="wallText" maxlength="100" rows="3" placeholder="Třeba: Ahoj všichni, dorazím v osm!" aria-label="Text vzkazu"></textarea>
       <div class="wall-foot"><span>Podpis: <b id="wallWho"></b></span><span id="wallCnt">0 / 100</span></div>
+      <input type="file" id="wallFile" accept="image/*" hidden>
+      <button class="wall-add" id="wallAdd" type="button">📷 Přidat fotku</button>
+      <div class="wall-pic" id="wallPic" hidden><img id="wallImg" alt="Náhled fotky"><span>Po zobrazení se sama smaže.</span>
+        <button class="wall-del" id="wallPicDel" type="button" title="Odebrat fotku" aria-label="Odebrat fotku">✕</button></div>
       <div class="wall-msg" id="wallMsg" role="status"></div>
       <div class="modal-actions">
         <button class="btn-ghost" id="wallClose" type="button">Zrušit</button>
@@ -2288,7 +2301,7 @@ async function adminRpc(fn,params,kde){
   try{ res=await sb.rpc(fn,Object.assign({p_pw:pw},params||{})); }catch(e){ res={error:e}; }
   if(res.error){
     if(isAuthErr(res.error)){ adminForget(); closeAdminUI(); toast("Heslo už neplatí – přihlas se znovu 🔒"); }
-    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn==="admin_wall_history"?"migrace_v156.sql":fn==="admin_wall_clear"?"migrace_v155.sql":"migrace_v136.sql")+".","warn");
+    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn.startsWith("admin_wall_")?"migrace_v157.sql":"migrace_v136.sql")+".","warn");
     else dbFail(kde,res.error);
     return {error:res.error};
   }
@@ -2777,9 +2790,39 @@ $("#wheelClose").onclick=()=>{ $("#wheelModal").style.display="none"; };
 $("#wheelModal").addEventListener("click",e=>{ if(e.target.id==="wheelModal" && !WHEEL.busy) e.currentTarget.style.display="none"; });
 
 // ---- vzkaz na tapetu: kdokoli pošle krátký text, tapeta ho minutu ukazuje ----
-// Délku i pořadí ve frontě hlídá databáze (wall_say, migrace_v155.sql).
+// Délku i pořadí ve frontě hlídá databáze (wall_say, migrace_v157.sql).
 const WALL_MAX=100;
-let WALL_BUSY=false;
+let WALL_BUSY=false, WALL_PHOTO=null;   // WALL_PHOTO = zmenšený JPEG v base64
+// Fotku zmenší už telefon. Překreslením přes plátno zmizí i skrytá data (poloha, čas, přístroj).
+const PHOTO_SIDE=1600, PHOTO_MAX=650000;
+async function shrinkPhoto(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const im=new Image(); im.src=url; await im.decode();
+    let side=Math.min(PHOTO_SIDE,Math.max(im.naturalWidth,im.naturalHeight));
+    for(let i=0;i<8;i++){
+      const k=side/Math.max(im.naturalWidth,im.naturalHeight), c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(im.naturalWidth*k)); c.height=Math.max(1,Math.round(im.naturalHeight*k));
+      const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height);
+      const d=c.toDataURL("image/jpeg",.82); if(!d.startsWith("data:image/jpeg")) break;
+      const b=d.slice(d.indexOf(",")+1); if(b.length<=PHOTO_MAX) return b;
+      side=Math.round(side*.8);
+    }
+  }finally{ URL.revokeObjectURL(url); }
+  throw new Error("fotku nejde zmenšit");
+}
+function setWallPhoto(b){
+  WALL_PHOTO=b; $("#wallPic").hidden=!b; $("#wallAdd").hidden=!!b;
+  if(b) $("#wallImg").src="data:image/jpeg;base64,"+b; else $("#wallImg").removeAttribute("src");
+}
+$("#wallAdd").onclick=()=>$("#wallFile").click();
+$("#wallPicDel").onclick=()=>setWallPhoto(null);
+$("#wallFile").addEventListener("change",async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  const b=$("#wallAdd"); b.disabled=true; b.textContent="Zmenšuji fotku…"; $("#wallMsg").textContent="";
+  try{ setWallPhoto(await shrinkPhoto(f)); }catch(x){ $("#wallMsg").textContent="Tuhle fotku se nepodařilo načíst. Zkus jinou, nejlépe JPG."; }
+  b.disabled=false; b.textContent="📷 Přidat fotku";
+});
 function wallCount(){ const n=$("#wallText").value.length, c=$("#wallCnt"); c.textContent=n+" / "+WALL_MAX; c.classList.toggle("full",n>=WALL_MAX); }
 function closeWall(){ $("#wallModal").style.display="none"; }
 async function openWall(){
@@ -2790,16 +2833,18 @@ async function openWall(){
 async function sendWall(){
   if(WALL_BUSY) return;
   const text=$("#wallText").value.replace(/\s+/g," ").trim(), msg=$("#wallMsg"), btn=$("#wallSend");
-  if(!text){ msg.textContent="Napiš nejdřív nějaký vzkaz 🙂"; return; }
+  if(!text && !WALL_PHOTO){ msg.textContent="Napiš nějaký vzkaz nebo přidej fotku 🙂"; return; }
   if(!sb){ msg.textContent="Teď to nejde – chybí spojení s databází."; return; }
   WALL_BUSY=true; btn.disabled=true; msg.textContent="";
-  let res; try{ res=await sb.rpc("wall_say",{p_text:text,p_name:rememberedName()}); }catch(e){ res={error:e}; }
-  WALL_BUSY=false; btn.disabled=false;
+  let res; try{ const par={p_text:text,p_name:rememberedName()}; if(WALL_PHOTO) par.p_photo=WALL_PHOTO;
+    btn.textContent="Posílám…"; res=await sb.rpc("wall_say",par); }catch(e){ res={error:e}; }
+  WALL_BUSY=false; btn.disabled=false; btn.textContent="Poslat na tapetu";
   const d=res.data;
-  if(res.error || !d){ msg.textContent=missingFnErr(res.error) ? "Vzkazy ještě nejsou v databázi zapnuté (chybí migrace_v155.sql)." : "Vzkaz se nepodařilo poslat. Zkus to prosím znovu."; return; }
-  if(d.ok){ $("#wallText").value=""; closeWall(); wallCount();
+  if(res.error || !d){ msg.textContent=missingFnErr(res.error) ? "Vzkazy ještě nejsou v databázi zapnuté (chybí migrace_v157.sql)." : "Vzkaz se nepodařilo poslat. Zkus to prosím znovu."; return; }
+  if(d.ok){ $("#wallText").value=""; setWallPhoto(null); closeWall(); wallCount();
     toast(d.wait>0 ? "Vzkaz je ve frontě, přijde na řadu "+(d.wait<=MIN?"do minuty":"asi za "+Math.ceil(d.wait/MIN)+" min")+" 🍻" : "Vzkaz letí na tapetu 🍻"); return; }
   if(d.reason==="full") msg.textContent="Fronta vzkazů je plná. Zkus to za chvilku, text ti tu zatím zůstane.";
+  else if(d.reason==="photo") msg.textContent="Tahle fotka neprošla. Zkus prosím jinou.";
   else msg.textContent="Vzkaz je moc dlouhý, vejde se "+WALL_MAX+" znaků.";
 }
 $("#wallBtn").onclick=openWall;
@@ -2811,6 +2856,7 @@ $("#wallModal").addEventListener("click",e=>{ if(e.target.id==="wallModal") clos
 
 // administrace: co teď na tapetě visí, co čeká ve frontě a mazání
 const WALL_LEN=MIN;
+const WALL_THUMBS=new Map();   // náhledy fotek ve frontě, ať se nestahují při každém obnovení
 async function loadWallNow(){
   let q=[], err=!sb;
   if(sb){ try{ const {data,error}=await sb.from("suggestions").select("beer").eq("period","__wall__").limit(1);
@@ -2818,9 +2864,15 @@ async function loadWallNow(){
   const now=Date.now(); q=q.filter(w=>w.ts+WALL_LEN>now);
   const box=$("#wallNow");
   if(!q.length){ box.textContent=err?"Vzkazy se nepodařilo načíst.":"Teď tam žádný vzkaz není."; return; }
-  box.innerHTML=q.map((w,i)=>'<div class="wall-item"><div><b>„'+esc(w.text)+'“</b><br>'+(w.name?esc(w.name)+" · ":"")
+  box.innerHTML=q.map((w,i)=>'<div class="wall-item">'+(w.photo?'<img class="wall-thumb" alt="Fotka" data-id="'+esc(w.id)+'">':'')+'<div><b>'+(w.text?'„'+esc(w.text)+'“':'📷 Fotka')+'</b><br>'+(w.name?esc(w.name)+" · ":"")
     +(w.ts<=now?"právě na tapetě":"ve frontě, asi za "+Math.ceil((w.ts-now)/MIN)+" min")
     +'</div><button class="wall-del" type="button" data-i="'+i+'" title="Smazat vzkaz" aria-label="Smazat vzkaz">🗑️</button></div>').join("");
+  [...WALL_THUMBS.keys()].forEach(id=>{ if(!q.some(w=>w.id===id)) WALL_THUMBS.delete(id); });
+  box.querySelectorAll(".wall-thumb").forEach(async im=>{
+    const id=im.dataset.id;
+    if(!WALL_THUMBS.has(id)){ try{ const {data}=await sb.rpc("wall_photo_get",{p_id:id}); if(data) WALL_THUMBS.set(id,"data:image/jpeg;base64,"+data); }catch(e){} }
+    if(WALL_THUMBS.has(id)) im.src=WALL_THUMBS.get(id);
+  });
   box.querySelectorAll(".wall-del").forEach(b=>b.onclick=async()=>{
     b.disabled=true;
     const {data,error}=await adminRpc("admin_wall_clear",{p_id:q[+b.dataset.i].id},"smazání vzkazu");
@@ -2835,7 +2887,7 @@ $("#wallHistBtn").onclick=async()=>{
   const {data,error}=await adminRpc("admin_wall_history",{},"načtení historie vzkazů");
   if(error || !Array.isArray(data)){ body.innerHTML='<div class="chg-empty">Historii se nepodařilo načíst.</div>'; return; }
   body.innerHTML=data.length ? data.map(w=>'<div class="chg-item"><div class="chg-head"><span>'+esc(w.name||"bez podpisu")+'</span><span class="chg-date">'+fmtDateTime(w.t)+'</span>'
-    +(w.deleted?'<span class="wall-gone">smazáno adminem</span>':'')+'</div><div class="chg-msg">'+esc(w.text)+'</div></div>').join("")
+    +(w.deleted?'<span class="wall-gone">smazáno adminem</span>':'')+'</div><div class="chg-msg">'+(w.photo?'📷 '+(w.text?'':'jen fotka'):'')+esc(w.text)+'</div></div>').join("")
     : '<div class="chg-empty">Zatím tu nic není.</div>';
 };
 $("#wallHistClose").onclick=()=>{ $("#wallHistModal").style.display="none"; };
@@ -2845,7 +2897,7 @@ setInterval(()=>{ if(!document.hidden && $("#adminModal").style.display==="flex"
 // Tituly a tempo závisí na čase – jednou za minutu překreslit (bez sítě)
 setInterval(()=>{ if(document.hidden) return; drawTabs(); renderKeg(false); }, 60000);
 
-const APP_VERSION_CODE = "v1.54";
+const APP_VERSION_CODE = "v1.55";
 const CHANGELOG_URL = "changelog.json";
 let CHANGELOG = [], APP_VERSION = APP_VERSION_CODE;
 async function loadChangelog(){

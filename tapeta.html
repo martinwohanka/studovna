@@ -222,6 +222,12 @@
   /* barva napevno, ne přechod – v přechodovém textu by zmizely smajlíky */
   #hey .ht{font-family:'Space Grotesk',sans-serif;font-weight:700;letter-spacing:-.03em;line-height:1.12;max-width:1640px;overflow-wrap:anywhere;text-wrap:balance;
     color:var(--amber);filter:drop-shadow(0 20px 60px rgba(232,118,45,.35))}
+  #hey .hi{max-width:1700px;max-height:900px;border-radius:28px;border:2px solid rgba(245,185,66,.45);box-shadow:0 40px 120px rgba(0,0,0,.7)}
+  #hey .hi[hidden]{display:none}
+  #hey.pic .hi:not([hidden]) ~ .ht:not(:empty){margin-top:26px}
+  #hey.pic.txt .hi{max-height:740px}
+  #hey.pic .h2{margin-top:14px;font-size:34px}
+  #hey.pic .h3{display:none}
   #hey .h2{margin-top:34px;font-size:42px;color:var(--txt)}
   #hey .h3{margin-top:18px;font-size:20px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-2)}
   @keyframes heyIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
@@ -280,6 +286,7 @@
   <div id="redflash"></div>
 
   <div id="hey" aria-live="polite">
+    <img class="hi" id="heyImg" alt="" hidden>
     <div class="ht" id="heyText"></div>
     <div class="h2" id="heyWho"></div>
     <div class="h3">Studovna u Drobka · od léta Páně 2019</div>
@@ -644,7 +651,7 @@ function tick(){
 let busy=false, again=false;
 async function refresh(){
   if(busy){ again=true; return; } busy=true;
-  try{ await loadAll(); heyTick(); checkNewBeers(); watchKegFall(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
+  try{ await loadAll(); loadPhotos(); heyTick(); checkNewBeers(); watchKegFall(); renderKeg(); renderMedals(); renderPie(); }catch(e){ /* zkusí se znovu při dalším obnovení */ }
   busy=false; tick(); if(again){ again=false; refresh(); }
 }
 // živé změny z databáze (čárka, platba, nový sud, změna termínu) + pojistka každou minutu
@@ -913,15 +920,33 @@ function playBlup(){
 // Kdy je který na řadě, určuje databáze (ts); čekající vzkazy se tu proto střídají samy.
 const WALL_LEN=MIN;
 let HEY_ID=null;
+const PHOTOS=new Map();   // fotky ke vzkazům ve frontě – stahují se dopředu, ať na ně tapeta nečeká
+function loadPhotos(){
+  [...PHOTOS.keys()].forEach(id=>{ if(!WALL.some(w=>w.id===id)) PHOTOS.delete(id); });
+  WALL.forEach(async w=>{
+    if(!w.photo || PHOTOS.has(w.id) || Date.now()>=w.ts+WALL_LEN) return; PHOTOS.set(w.id,"");   // "" = stahuje se
+    try{ const {data,error}=await sb.rpc("wall_photo_get",{p_id:w.id}); if(error||!data) throw error; PHOTOS.set(w.id,"data:image/jpeg;base64,"+data); }
+    catch(e){ PHOTOS.delete(w.id); }                                      // zkusí se při dalším obnovení
+    if(HEY_ID===w.id) HEY_ID=null; heyTick();
+  });
+}
+function wallClean(){ try{ sb.rpc("wall_clean").then(()=>{},()=>{}); }catch(e){} }   // smaže z databáze už zobrazené fotky
 function heyTick(){
-  const now=Date.now(), w=WALL.find(x=>x && x.text && x.ts<=now && now<x.ts+WALL_LEN), box=$("#hey"), id=w?w.id:null;
-  if(id===HEY_ID) return; HEY_ID=id;
-  box.classList.remove("on"); if(!w) return;
-  const t=$("#heyText"), n=[...w.text].length;
-  t.textContent=w.text; t.style.fontSize=(n<=20?150:n<=45?118:n<=70?98:84)+"px";
+  const now=Date.now(), w=WALL.find(x=>x && (x.text||x.photo) && x.ts<=now && now<x.ts+WALL_LEN), box=$("#hey"), id=w?w.id:null;
+  if(id===HEY_ID) return;
+  const pic=w&&w.photo ? PHOTOS.get(id)||"" : "";
+  box.classList.remove("on");
+  if(w && w.photo && !pic && now-w.ts<10000) return;                      // chvilku na fotku počkáme
+  if(HEY_ID && $("#heyImg").src) setTimeout(wallClean,5000);
+  HEY_ID=id; if(!w){ $("#heyImg").removeAttribute("src"); $("#heyImg").hidden=true; return; }
+  const t=$("#heyText"), im=$("#heyImg"), text=w.text||(pic?"":"📷"), n=[...text].length;
+  if(pic) im.src=pic; else im.removeAttribute("src"); im.hidden=!pic;
+  box.classList.toggle("pic",!!pic); box.classList.toggle("txt",!!(pic&&text));
+  t.textContent=text; t.style.fontSize=(pic?(n<=45?64:48):n<=20?150:n<=45?118:n<=70?98:84)+"px";
   $("#heyWho").textContent=w.name?"– "+w.name:"";
   void box.offsetWidth; box.classList.add("on");   // u každého vzkazu znovu přehrát příchod
 }
+setTimeout(wallClean,15000); setInterval(wallClean,10*MIN);   // pojistka, kdyby tapeta zrovna neběžela
 setInterval(heyTick,1000);
 
 // ---- samoaktualizace: jednou za 5 minut se podívá, jestli na webu není nová verze tapety ----
