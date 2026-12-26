@@ -374,7 +374,10 @@
   .wall-msg:empty{display:none}
   .wall-now{font-size:14px;line-height:1.5;color:var(--txt-2);overflow-wrap:anywhere}
   .wall-now b{color:var(--txt);font-weight:600}
-  #wallDelRow[hidden]{display:none}
+  .wall-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  .wall-item:first-child{border-top:0;padding-top:0}
+  .wall-del{flex:none;width:44px;height:44px;font-size:18px;cursor:pointer;border-radius:12px;border:1px solid var(--line-2);background:rgba(255,255,255,.04)}
+  .wall-del:disabled{opacity:.5}
   /* kolo štěstí */
   .wheel-wrap{position:relative;width:min(300px,78vw);margin:6px auto 0}
   .wheel-wrap svg{width:100%;height:auto;display:block}
@@ -747,7 +750,7 @@
   <div class="modal" id="wallModal">
     <div class="modal-card" style="max-width:420px">
       <h3>🍺 Vzkaz na tapetu</h3>
-      <p class="modal-hint">Napiš pár slov a na <b>5 minut</b> se objeví přes celou tapetu ve Studovně. Uvidí to všichni, tak ať je to v dobrém. 😉</p>
+      <p class="modal-hint">Napiš pár slov a na <b>1 minutu</b> se objeví přes celou tapetu ve Studovně. Když tam už nějaký vzkaz je, zařadí se ten tvůj do fronty. Uvidí to všichni, tak ať je to v dobrém. 😉</p>
       <textarea class="wall-txt" id="wallText" maxlength="100" rows="3" placeholder="Třeba: Ahoj všichni, dorazím v osm!" aria-label="Text vzkazu"></textarea>
       <div class="wall-foot"><span>Podpis: <b id="wallWho"></b></span><span id="wallCnt">0 / 100</span></div>
       <div class="wall-msg" id="wallMsg" role="status"></div>
@@ -815,11 +818,8 @@
         <p class="sess-note">Nová cena platí pro <b>nově</b> načárkovaná piva. Dříve načárkovaná si drží cenu z okamžiku objednání. Necháš-li cenu malého prázdnou, počítá se jako 3/5 velkého.</p>
       </div>
       <div class="sess-edit">
-        <label class="sess-lbl">💬 Vzkaz na tapetě</label>
+        <label class="sess-lbl">💬 Vzkazy na tapetě</label>
         <div class="wall-now" id="wallNow">Načítám…</div>
-        <div class="sess-actions" id="wallDelRow" hidden>
-          <button class="sess-save" id="wallDelBtn" type="button">🗑️ Smazat vzkaz</button>
-        </div>
       </div>
       <div class="admin-share">
         <button class="wa-share" id="waShareHall">🏆 Sdílet síň slávy na WhatsApp</button>
@@ -2274,7 +2274,7 @@ async function adminRpc(fn,params,kde){
   try{ res=await sb.rpc(fn,Object.assign({p_pw:pw},params||{})); }catch(e){ res={error:e}; }
   if(res.error){
     if(isAuthErr(res.error)){ adminForget(); closeAdminUI(); toast("Heslo už neplatí – přihlas se znovu 🔒"); }
-    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn==="admin_wall_clear"?"migrace_v154.sql":"migrace_v136.sql")+".","warn");
+    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn==="admin_wall_clear"?"migrace_v155.sql":"migrace_v136.sql")+".","warn");
     else dbFail(kde,res.error);
     return {error:res.error};
   }
@@ -2762,8 +2762,8 @@ $("#wheelSpin").onclick=spinWheel;
 $("#wheelClose").onclick=()=>{ $("#wheelModal").style.display="none"; };
 $("#wheelModal").addEventListener("click",e=>{ if(e.target.id==="wheelModal" && !WHEEL.busy) e.currentTarget.style.display="none"; });
 
-// ---- vzkaz na tapetu: kdokoli pošle krátký text, tapeta ho 5 minut ukazuje ----
-// Délku, dobu i to, že se vzkazy nepřepisují, hlídá databáze (wall_say, migrace_v154.sql).
+// ---- vzkaz na tapetu: kdokoli pošle krátký text, tapeta ho minutu ukazuje ----
+// Délku i pořadí ve frontě hlídá databáze (wall_say, migrace_v155.sql).
 const WALL_MAX=100;
 let WALL_BUSY=false;
 function wallCount(){ const n=$("#wallText").value.length, c=$("#wallCnt"); c.textContent=n+" / "+WALL_MAX; c.classList.toggle("full",n>=WALL_MAX); }
@@ -2782,9 +2782,10 @@ async function sendWall(){
   let res; try{ res=await sb.rpc("wall_say",{p_text:text,p_name:rememberedName()}); }catch(e){ res={error:e}; }
   WALL_BUSY=false; btn.disabled=false;
   const d=res.data;
-  if(res.error || !d){ msg.textContent=missingFnErr(res.error) ? "Vzkazy ještě nejsou v databázi zapnuté (chybí migrace_v154.sql)." : "Vzkaz se nepodařilo poslat. Zkus to prosím znovu."; return; }
-  if(d.ok){ $("#wallText").value=""; closeWall(); toast("Vzkaz letí na tapetu 🍻"); return; }
-  if(d.reason==="busy") msg.textContent="Na tapetě teď visí vzkaz"+(d.name?" (podpis: "+d.name+")":"")+". Volno bude za "+Math.max(1,Math.ceil(d.left/MIN))+" min, text ti tu zatím zůstane.";
+  if(res.error || !d){ msg.textContent=missingFnErr(res.error) ? "Vzkazy ještě nejsou v databázi zapnuté (chybí migrace_v155.sql)." : "Vzkaz se nepodařilo poslat. Zkus to prosím znovu."; return; }
+  if(d.ok){ $("#wallText").value=""; closeWall(); wallCount();
+    toast(d.wait>0 ? "Vzkaz je ve frontě, přijde na řadu "+(d.wait<=MIN?"do minuty":"asi za "+Math.ceil(d.wait/MIN)+" min")+" 🍻" : "Vzkaz letí na tapetu 🍻"); return; }
+  if(d.reason==="full") msg.textContent="Fronta vzkazů je plná. Zkus to za chvilku, text ti tu zatím zůstane.";
   else msg.textContent="Vzkaz je moc dlouhý, vejde se "+WALL_MAX+" znaků.";
 }
 $("#wallBtn").onclick=openWall;
@@ -2794,25 +2795,25 @@ $("#wallText").addEventListener("input",()=>{ $("#wallMsg").textContent=""; wall
 $("#wallText").addEventListener("keydown",e=>{ if(e.key==="Enter" && !e.isComposing){ e.preventDefault(); sendWall(); } });
 $("#wallModal").addEventListener("click",e=>{ if(e.target.id==="wallModal") closeWall(); });
 
-// administrace: co teď na tapetě visí a tlačítko na smazání
-const WALL_LEN=5*MIN;
-let WALL_NOW=null;
+// administrace: co teď na tapetě visí, co čeká ve frontě a mazání
+const WALL_LEN=MIN;
 async function loadWallNow(){
-  let w=null, err=!sb;
+  let q=[], err=!sb;
   if(sb){ try{ const {data,error}=await sb.from("suggestions").select("beer").eq("period","__wall__").limit(1);
-    if(error) throw error; w=JSON.parse((data&&data[0]&&data[0].beer)||"null"); }catch(e){ err=true; } }
-  const left=(w&&w.text)?w.ts+WALL_LEN-Date.now():0;
-  WALL_NOW=left>0?w:null;
-  $("#wallNow").innerHTML=WALL_NOW ? '<b>„'+esc(w.text)+'“</b><br>'+(w.name?esc(w.name)+" · ":"")+'zmizí za '+Math.ceil(left/MIN)+' min'
-    : (err?"Vzkaz se nepodařilo načíst.":"Teď tam žádný vzkaz není.");
-  $("#wallDelRow").hidden=!WALL_NOW;
+    if(error) throw error; q=(JSON.parse((data&&data[0]&&data[0].beer)||"null")||{}).q||[]; }catch(e){ err=true; } }
+  const now=Date.now(); q=q.filter(w=>w.ts+WALL_LEN>now);
+  const box=$("#wallNow");
+  if(!q.length){ box.textContent=err?"Vzkazy se nepodařilo načíst.":"Teď tam žádný vzkaz není."; return; }
+  box.innerHTML=q.map((w,i)=>'<div class="wall-item"><div><b>„'+esc(w.text)+'“</b><br>'+(w.name?esc(w.name)+" · ":"")
+    +(w.ts<=now?"právě na tapetě":"ve frontě, asi za "+Math.ceil((w.ts-now)/MIN)+" min")
+    +'</div><button class="wall-del" type="button" data-i="'+i+'" title="Smazat vzkaz" aria-label="Smazat vzkaz">🗑️</button></div>').join("");
+  box.querySelectorAll(".wall-del").forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    const {data,error}=await adminRpc("admin_wall_clear",{p_id:q[+b.dataset.i].id},"smazání vzkazu");
+    b.disabled=false; if(error) return;
+    toast(data?"Vzkaz je smazaný 🗑️":"Tenhle vzkaz už tam není"); loadWallNow();
+  });
 }
-$("#wallDelBtn").onclick=async()=>{
-  if(!WALL_NOW) return; const btn=$("#wallDelBtn"); btn.disabled=true;
-  const {data,error}=await adminRpc("admin_wall_clear",{p_ts:WALL_NOW.ts},"smazání vzkazu");
-  btn.disabled=false; if(error) return;
-  toast(data?"Vzkaz je z tapety pryč 🗑️":"Tenhle vzkaz už tam není"); loadWallNow();
-};
 setInterval(()=>{ if(!document.hidden && $("#adminModal").style.display==="flex") loadWallNow(); },10000);
 
 // Tituly a tempo závisí na čase – jednou za minutu překreslit (bez sítě)
