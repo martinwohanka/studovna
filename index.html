@@ -589,6 +589,8 @@
   .chg-head .chg-date{color:var(--txt-2);font-weight:500;font-size:12px}
   .chg-head .chg-sha{margin-left:auto;color:var(--txt-2);opacity:.5;font-weight:500;font-size:11px}
   .chg-msg{margin-top:3px;color:var(--txt);font-size:13.5px;line-height:1.5}
+  .chg-msg{overflow-wrap:anywhere}
+  .wall-gone{color:var(--red);font-weight:500;font-size:12px}
   .chg-empty{text-align:center;color:var(--txt-2);padding:20px 12px;font-size:14px}
   .news-card{max-width:440px}
   .news-card h3{margin-bottom:2px}
@@ -820,6 +822,7 @@
       <div class="sess-edit">
         <label class="sess-lbl">💬 Vzkazy na tapetě</label>
         <div class="wall-now" id="wallNow">Načítám…</div>
+        <button class="ledger-open" id="wallHistBtn" type="button" style="margin-top:12px">📜 Historie vzkazů</button>
       </div>
       <div class="admin-share">
         <button class="wa-share" id="waShareHall">🏆 Sdílet síň slávy na WhatsApp</button>
@@ -845,6 +848,17 @@
       <div class="modal-actions">
         <button class="btn-ghost" id="adminLogout" type="button">🔒 Odhlásit</button>
         <button class="btn-ghost" id="adminCancel">Zavřít</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="wallHistModal">
+    <div class="modal-card">
+      <h3>📜 Historie vzkazů</h3>
+      <p class="modal-hint">Kdo a kdy poslal vzkaz na tapetu, nejnovější nahoře. Vidí ji jen administrace, drží se posledních 500 vzkazů.</p>
+      <div class="chg-list" id="wallHistBody"></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" id="wallHistClose" type="button">Zavřít</button>
       </div>
     </div>
   </div>
@@ -2265,7 +2279,7 @@ async function adminEnsure(){
   if(!v) return false;
   ADMIN_PW=v.pw; ADMIN_EXP=Date.now()+ADMIN_TTL; adminStore(); return true;
 }
-function closeAdminUI(){ ["adminModal","paymentsModal"].forEach(id=>{ const m=document.getElementById(id); if(m) m.style.display="none"; }); }
+function closeAdminUI(){ ["adminModal","paymentsModal","wallHistModal"].forEach(id=>{ const m=document.getElementById(id); if(m) m.style.display="none"; }); }
 // Zavolá admin RPC s heslem. Vrací {data} nebo {error}; chyby rovnou ohlásí.
 async function adminRpc(fn,params,kde){
   const pw=adminPw();
@@ -2274,7 +2288,7 @@ async function adminRpc(fn,params,kde){
   try{ res=await sb.rpc(fn,Object.assign({p_pw:pw},params||{})); }catch(e){ res={error:e}; }
   if(res.error){
     if(isAuthErr(res.error)){ adminForget(); closeAdminUI(); toast("Heslo už neplatí – přihlas se znovu 🔒"); }
-    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn==="admin_wall_clear"?"migrace_v155.sql":"migrace_v136.sql")+".","warn");
+    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn==="admin_wall_history"?"migrace_v156.sql":fn==="admin_wall_clear"?"migrace_v155.sql":"migrace_v136.sql")+".","warn");
     else dbFail(kde,res.error);
     return {error:res.error};
   }
@@ -2814,6 +2828,18 @@ async function loadWallNow(){
     toast(data?"Vzkaz je smazaný 🗑️":"Tenhle vzkaz už tam není"); loadWallNow();
   });
 }
+// historie vzkazů – čte se jen s heslem administrace
+$("#wallHistBtn").onclick=async()=>{
+  const body=$("#wallHistBody"); body.innerHTML='<div class="chg-empty">Načítám…</div>';
+  $("#wallHistModal").style.display="flex";
+  const {data,error}=await adminRpc("admin_wall_history",{},"načtení historie vzkazů");
+  if(error || !Array.isArray(data)){ body.innerHTML='<div class="chg-empty">Historii se nepodařilo načíst.</div>'; return; }
+  body.innerHTML=data.length ? data.map(w=>'<div class="chg-item"><div class="chg-head"><span>'+esc(w.name||"bez podpisu")+'</span><span class="chg-date">'+fmtDateTime(w.t)+'</span>'
+    +(w.deleted?'<span class="wall-gone">smazáno adminem</span>':'')+'</div><div class="chg-msg">'+esc(w.text)+'</div></div>').join("")
+    : '<div class="chg-empty">Zatím tu nic není.</div>';
+};
+$("#wallHistClose").onclick=()=>{ $("#wallHistModal").style.display="none"; };
+$("#wallHistModal").addEventListener("click",e=>{ if(e.target.id==="wallHistModal") e.currentTarget.style.display="none"; });
 setInterval(()=>{ if(!document.hidden && $("#adminModal").style.display==="flex") loadWallNow(); },10000);
 
 // Tituly a tempo závisí na čase – jednou za minutu překreslit (bez sítě)
