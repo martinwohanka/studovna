@@ -387,7 +387,7 @@ addEventListener("resize",fit); fit();
   $("#bubs").innerHTML=h; })();
 
 // ---- data (jen čtení – stejné výpočty jako aplikace) ----
-let HALL_SINCE=null, SESSION_OVERRIDE=null, KEG_START=null, KEG_NAME="", KEG_SIZE=0, TABS={}, PAY_CACHE=[], LAST_OK=0, WALL=null;
+let HALL_SINCE=null, SESSION_OVERRIDE=null, KEG_START=null, KEG_NAME="", KEG_SIZE=0, TABS={}, PAY_CACHE=[], LAST_OK=0, WALL=[];
 function nextWed(){ const now=new Date(), d=new Date(now); d.setDate(now.getDate()+((3-now.getDay()+7)%7)); d.setHours(18,0,0,0); if(d<=now) d.setDate(d.getDate()+7); return d; }
 function nextSession(){
   if(SESSION_OVERRIDE){ const d=new Date(String(SESSION_OVERRIDE).split("|")[0]);
@@ -406,7 +406,7 @@ async function loadAll(){
     else { KEG_START=parseInt(s,10)||null; } }
   const out=[]; pays.forEach(b=>{ try{ const o=JSON.parse(b); if(o&&o.ts) out.push(o); }catch(e){} }); PAY_CACHE=out;
   const m={}; (tabs.data||[]).forEach(r=>{ m[r.name]={beers:r.beers||0, marks:Array.isArray(r.marks)?r.marks:[]}; }); TABS=m;
-  WALL=null; try{ const w=JSON.parse(wall[0]||"null"); if(w&&w.text&&w.ts) WALL=w; }catch(e){}
+  WALL=[]; try{ const w=JSON.parse(wall[0]||"null"); if(w&&Array.isArray(w.q)) WALL=w.q; }catch(e){}
   LAST_OK=Date.now();
 }
 function tabMarks(rec){ return (rec&&Array.isArray(rec.marks))?rec.marks:[]; }
@@ -909,16 +909,18 @@ function playBlup(){
     [[.8,330],[1.05,262],[1.3,196]].forEach(([o,f])=>tone(ac,f,t+o,.32,"triangle",.1)); }catch(e){}
 }
 
-// ---- vzkaz z aplikace (ikonka vlevo nahoře): 5 minut od odeslání přes celou tapetu ----
-const WALL_LEN=5*MIN;
+// ---- vzkazy z aplikace (ikonka vlevo nahoře): každý minutu přes celou tapetu ----
+// Kdy je který na řadě, určuje databáze (ts); čekající vzkazy se tu proto střídají samy.
+const WALL_LEN=MIN;
+let HEY_ID=null;
 function heyTick(){
-  const on=!!WALL && Math.abs(Date.now()-WALL.ts)<WALL_LEN;
-  if(on){
-    const t=$("#heyText"), n=[...WALL.text].length;
-    t.textContent=WALL.text; t.style.fontSize=(n<=20?150:n<=45?118:n<=70?98:84)+"px";
-    $("#heyWho").textContent=WALL.name?"– "+WALL.name:"";
-  }
-  $("#hey").classList.toggle("on",on);
+  const now=Date.now(), w=WALL.find(x=>x && x.text && x.ts<=now && now<x.ts+WALL_LEN), box=$("#hey"), id=w?w.id:null;
+  if(id===HEY_ID) return; HEY_ID=id;
+  box.classList.remove("on"); if(!w) return;
+  const t=$("#heyText"), n=[...w.text].length;
+  t.textContent=w.text; t.style.fontSize=(n<=20?150:n<=45?118:n<=70?98:84)+"px";
+  $("#heyWho").textContent=w.name?"– "+w.name:"";
+  void box.offsetWidth; box.classList.add("on");   // u každého vzkazu znovu přehrát příchod
 }
 setInterval(heyTick,1000);
 
