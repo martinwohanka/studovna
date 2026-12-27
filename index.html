@@ -599,6 +599,16 @@
   .chg-head .chg-sha{margin-left:auto;color:var(--txt-2);opacity:.5;font-weight:500;font-size:11px}
   .chg-msg{margin-top:3px;color:var(--txt);font-size:13.5px;line-height:1.5}
   .chg-msg{overflow-wrap:anywhere}
+  .wall-mins{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;font-size:14px;color:var(--txt-2)}
+  .wall-mins div{display:flex;gap:6px}
+  .wall-mins button{min-height:40px;padding:0 12px;white-space:nowrap;font:600 14px Inter,sans-serif;color:var(--txt);cursor:pointer;background:rgba(255,255,255,.04);border:1px solid var(--line-2);border-radius:12px}
+  .wall-mins button.on{color:#0a0c10;background:var(--grad);border-color:transparent}
+  .wall-mins button:disabled{opacity:.6}
+  .wall-day{margin:14px 0 2px;font-size:12.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--txt-2)}
+  .wall-day:first-child{margin-top:0}
+  .wall-photo{display:block;max-width:100%;max-height:260px;min-height:90px;margin-top:8px;border-radius:12px;background:rgba(255,255,255,.05)}
+  .wall-again{margin-top:9px;min-height:40px;padding:0 14px;font:600 13.5px Inter,sans-serif;color:var(--amber);cursor:pointer;background:rgba(245,185,66,.08);border:1px solid rgba(245,185,66,.4);border-radius:12px}
+  .wall-again:disabled{opacity:.55}
   .wall-gone{color:var(--red);font-weight:500;font-size:12px}
   .chg-empty{text-align:center;color:var(--txt-2);padding:20px 12px;font-size:14px}
   .news-card{max-width:440px}
@@ -761,12 +771,12 @@
   <div class="modal" id="wallModal">
     <div class="modal-card" style="max-width:420px">
       <h3>🍺 Vzkaz na tapetu</h3>
-      <p class="modal-hint">Napiš pár slov nebo přidej fotku a na <b>1 minutu</b> se to objeví přes celou tapetu ve Studovně. Když tam už nějaký vzkaz je, počká ten tvůj ve frontě. Uvidí to všichni, tak ať je to v dobrém. 😉</p>
+      <p class="modal-hint">Napiš pár slov nebo přidej fotku a na <b id="wallMin">1 minutu</b> se to objeví přes celou tapetu ve Studovně. Když tam už nějaký vzkaz je, počká ten tvůj ve frontě. Uvidí to všichni, tak ať je to v dobrém. 😉</p>
       <textarea class="wall-txt" id="wallText" maxlength="100" rows="3" placeholder="Třeba: Ahoj všichni, dorazím v osm!" aria-label="Text vzkazu"></textarea>
       <div class="wall-foot"><span>Podpis: <b id="wallWho"></b></span><span id="wallCnt">0 / 100</span></div>
       <input type="file" id="wallFile" accept="image/*" hidden>
       <button class="wall-add" id="wallAdd" type="button">📷 Přidat fotku</button>
-      <div class="wall-pic" id="wallPic" hidden><img id="wallImg" alt="Náhled fotky"><span>Po zobrazení se sama smaže.</span>
+      <div class="wall-pic" id="wallPic" hidden><img id="wallImg" alt="Náhled fotky"><span>Nejpozději ráno se sama smaže.</span>
         <button class="wall-del" id="wallPicDel" type="button" title="Odebrat fotku" aria-label="Odebrat fotku">✕</button></div>
       <div class="wall-msg" id="wallMsg" role="status"></div>
       <div class="modal-actions">
@@ -835,7 +845,9 @@
       <div class="sess-edit">
         <label class="sess-lbl">💬 Vzkazy na tapetě</label>
         <div class="wall-now" id="wallNow">Načítám…</div>
-        <button class="ledger-open" id="wallHistBtn" type="button" style="margin-top:12px">📜 Historie vzkazů</button>
+        <div class="wall-mins"><span>Jak dlouho visí</span><div role="group" aria-label="Jak dlouho vzkaz visí">
+          <button type="button" data-min="1">1 min</button><button type="button" data-min="2">2 min</button><button type="button" data-min="3">3 min</button></div></div>
+        <button class="ledger-open" id="wallHistBtn" type="button" style="margin-top:12px">📜 Dnešní příspěvky a historie</button>
       </div>
       <div class="admin-share">
         <button class="wa-share" id="waShareHall">🏆 Sdílet síň slávy na WhatsApp</button>
@@ -867,8 +879,8 @@
 
   <div class="modal" id="wallHistModal">
     <div class="modal-card">
-      <h3>📜 Historie vzkazů</h3>
-      <p class="modal-hint">Kdo a kdy poslal vzkaz na tapetu, nejnovější nahoře. Vidí ji jen administrace, drží se posledních 500 vzkazů.</p>
+      <h3>📜 Příspěvky na tapetě</h3>
+      <p class="modal-hint">Příspěvky z <b>dnešního večera</b> můžeš poslat na tapetu znovu i s fotkou. V 6:00 ráno se fotky smažou a zůstane jen záznam (posledních 500). Vidí to jen administrace.</p>
       <div class="chg-list" id="wallHistBody"></div>
       <div class="modal-actions">
         <button class="btn-ghost" id="wallHistClose" type="button">Zavřít</button>
@@ -2301,7 +2313,7 @@ async function adminRpc(fn,params,kde){
   try{ res=await sb.rpc(fn,Object.assign({p_pw:pw},params||{})); }catch(e){ res={error:e}; }
   if(res.error){
     if(isAuthErr(res.error)){ adminForget(); closeAdminUI(); toast("Heslo už neplatí – přihlas se znovu 🔒"); }
-    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn.startsWith("admin_wall_")?"migrace_v157.sql":"migrace_v136.sql")+".","warn");
+    else if(missingFnErr(res.error)) dbStatus("⚠ V databázi chybí funkce „"+fn+"“ – spusť "+(fn.startsWith("admin_wall_")?"migrace_v158.sql":"migrace_v136.sql")+".","warn");
     else dbFail(kde,res.error);
     return {error:res.error};
   }
@@ -2790,7 +2802,7 @@ $("#wheelClose").onclick=()=>{ $("#wheelModal").style.display="none"; };
 $("#wheelModal").addEventListener("click",e=>{ if(e.target.id==="wheelModal" && !WHEEL.busy) e.currentTarget.style.display="none"; });
 
 // ---- vzkaz na tapetu: kdokoli pošle krátký text, tapeta ho minutu ukazuje ----
-// Délku i pořadí ve frontě hlídá databáze (wall_say, migrace_v157.sql).
+// Délku i pořadí ve frontě hlídá databáze (wall_say, migrace_v158.sql).
 const WALL_MAX=100;
 let WALL_BUSY=false, WALL_PHOTO=null;   // WALL_PHOTO = zmenšený JPEG v base64
 // Fotku zmenší už telefon. Překreslením přes plátno zmizí i skrytá data (poloha, čas, přístroj).
@@ -2825,9 +2837,16 @@ $("#wallFile").addEventListener("change",async e=>{
 });
 function wallCount(){ const n=$("#wallText").value.length, c=$("#wallCnt"); c.textContent=n+" / "+WALL_MAX; c.classList.toggle("full",n>=WALL_MAX); }
 function closeWall(){ $("#wallModal").style.display="none"; }
+const wallMinTxt=n=>n===1?"1 minutu":n+" minuty";
+async function wallMinutes(){   // kolik minut vzkaz visí (nastavuje admin)
+  try{ const {data}=await sb.from("suggestions").select("beer").eq("period","__wall_min__").limit(1);
+    const n=parseInt(data&&data[0]&&data[0].beer,10); return n>=1&&n<=3?n:1; }catch(e){ return 1; }
+}
+function wallToast(d){ toast(d.wait>0 ? "Vzkaz je ve frontě, přijde na řadu "+(d.wait<=MIN?"do minuty":"asi za "+Math.ceil(d.wait/MIN)+" min")+" 🍻" : "Vzkaz letí na tapetu 🍻"); }
 async function openWall(){
   const me=rememberedName()||await requestName(); if(!me) return;
   $("#wallWho").textContent=me; $("#wallMsg").textContent=""; wallCount();
+  wallMinutes().then(n=>{ $("#wallMin").textContent=wallMinTxt(n); });
   $("#wallModal").style.display="flex"; setTimeout(()=>$("#wallText").focus(),60);
 }
 async function sendWall(){
@@ -2842,7 +2861,7 @@ async function sendWall(){
   const d=res.data;
   if(res.error || !d){ msg.textContent=missingFnErr(res.error) ? "Vzkazy ještě nejsou v databázi zapnuté (chybí migrace_v157.sql)." : "Vzkaz se nepodařilo poslat. Zkus to prosím znovu."; return; }
   if(d.ok){ $("#wallText").value=""; setWallPhoto(null); closeWall(); wallCount();
-    toast(d.wait>0 ? "Vzkaz je ve frontě, přijde na řadu "+(d.wait<=MIN?"do minuty":"asi za "+Math.ceil(d.wait/MIN)+" min")+" 🍻" : "Vzkaz letí na tapetu 🍻"); return; }
+    wallToast(d); return; }
   if(d.reason==="full") msg.textContent="Fronta vzkazů je plná. Zkus to za chvilku, text ti tu zatím zůstane.";
   else if(d.reason==="photo") msg.textContent="Tahle fotka neprošla. Zkus prosím jinou.";
   else msg.textContent="Vzkaz je moc dlouhý, vejde se "+WALL_MAX+" znaků.";
@@ -2855,13 +2874,13 @@ $("#wallText").addEventListener("keydown",e=>{ if(e.key==="Enter" && !e.isCompos
 $("#wallModal").addEventListener("click",e=>{ if(e.target.id==="wallModal") closeWall(); });
 
 // administrace: co teď na tapetě visí, co čeká ve frontě a mazání
-const WALL_LEN=MIN;
 const WALL_THUMBS=new Map();   // náhledy fotek ve frontě, ať se nestahují při každém obnovení
 async function loadWallNow(){
   let q=[], err=!sb;
   if(sb){ try{ const {data,error}=await sb.from("suggestions").select("beer").eq("period","__wall__").limit(1);
     if(error) throw error; q=(JSON.parse((data&&data[0]&&data[0].beer)||"null")||{}).q||[]; }catch(e){ err=true; } }
-  const now=Date.now(); q=q.filter(w=>w.ts+WALL_LEN>now);
+  wallMinutes().then(n=>document.querySelectorAll(".wall-mins button").forEach(b=>{ const on=+b.dataset.min===n; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); }));
+  const now=Date.now(); q=q.filter(w=>w.ts+(w.dur||MIN)>now);
   const box=$("#wallNow");
   if(!q.length){ box.textContent=err?"Vzkazy se nepodařilo načíst.":"Teď tam žádný vzkaz není."; return; }
   box.innerHTML=q.map((w,i)=>'<div class="wall-item">'+(w.photo?'<img class="wall-thumb" alt="Fotka" data-id="'+esc(w.id)+'">':'')+'<div><b>'+(w.text?'„'+esc(w.text)+'“':'📷 Fotka')+'</b><br>'+(w.name?esc(w.name)+" · ":"")
@@ -2880,16 +2899,40 @@ async function loadWallNow(){
     toast(data?"Vzkaz je smazaný 🗑️":"Tenhle vzkaz už tam není"); loadWallNow();
   });
 }
-// historie vzkazů – čte se jen s heslem administrace
-$("#wallHistBtn").onclick=async()=>{
-  const body=$("#wallHistBody"); body.innerHTML='<div class="chg-empty">Načítám…</div>';
-  $("#wallHistModal").style.display="flex";
+document.querySelectorAll(".wall-mins button").forEach(b=>b.onclick=async()=>{
+  const all=document.querySelectorAll(".wall-mins button"), n=+b.dataset.min; all.forEach(x=>x.disabled=true);
+  const {error}=await adminRpc("admin_wall_minutes",{p_min:n},"uložení doby zobrazení");
+  all.forEach(x=>x.disabled=false); if(error) return;
+  toast("Nové vzkazy budou viset "+wallMinTxt(n)+" ⏱️"); loadWallNow();
+});
+// příspěvky dnešního večera (s fotkou a „znovu“) a historie – čte se jen s heslem administrace
+const WALL_PICS=new Map();
+async function loadWallHist(){
+  const body=$("#wallHistBody");
   const {data,error}=await adminRpc("admin_wall_history",{},"načtení historie vzkazů");
   if(error || !Array.isArray(data)){ body.innerHTML='<div class="chg-empty">Historii se nepodařilo načíst.</div>'; return; }
-  body.innerHTML=data.length ? data.map(w=>'<div class="chg-item"><div class="chg-head"><span>'+esc(w.name||"bez podpisu")+'</span><span class="chg-date">'+fmtDateTime(w.t)+'</span>'
-    +(w.deleted?'<span class="wall-gone">smazáno adminem</span>':'')+'</div><div class="chg-msg">'+(w.photo?'📷 '+(w.text?'':'jen fotka'):'')+esc(w.text)+'</div></div>').join("")
-    : '<div class="chg-empty">Zatím tu nic není.</div>';
-};
+  const item=w=>{ const live=w.tonight&&!w.deleted&&(w.text||w.has_photo);
+    return '<div class="chg-item"><div class="chg-head"><span>'+esc(w.name||"bez podpisu")+'</span><span class="chg-date">'+(w.tonight?fmtHM(w.t):fmtDateTime(w.t))
+      +(w.resent?" · znovu "+w.resent+"×":"")+'</span>'+(w.deleted?'<span class="wall-gone">smazáno adminem</span>':'')
+      +'</div><div class="chg-msg">'+(w.photo&&!(live&&w.has_photo)?'📷 '+(w.text?'':'jen fotka'):'')+esc(w.text)+'</div>'
+      +(live&&w.has_photo?'<img class="wall-photo" alt="Fotka od '+esc(w.name).replace(/"/g,"&quot;")+'" data-id="'+esc(w.id)+'">':'')
+      +(live?'<button class="wall-again" type="button" data-id="'+esc(w.id)+'">📺 Znovu na tapetu</button>':'')+'</div>'; };
+  const now=data.filter(w=>w.tonight), old=data.filter(w=>!w.tonight);
+  body.innerHTML='<div class="wall-day">Dnešní večer</div>'+(now.map(item).join("")||'<div class="chg-empty">Dnes zatím nikdo nic neposlal.</div>')
+    +(old.length?'<div class="wall-day">Dříve</div>'+old.map(item).join(""):'');
+  body.querySelectorAll(".wall-again").forEach(b=>b.onclick=async()=>{
+    b.disabled=true; const r=await adminRpc("admin_wall_resend",{p_id:b.dataset.id},"poslání na tapetu"); b.disabled=false;
+    if(r.error || !r.data) return;
+    if(r.data.ok) wallToast(r.data); else toast(r.data.reason==="full"?"Fronta vzkazů je plná, zkus to za chvilku":"Tenhle příspěvek už poslat nejde");
+    loadWallHist(); loadWallNow();
+  });
+  for(const im of body.querySelectorAll(".wall-photo")){          // po jedné, ať se databáze nezahltí
+    const id=im.dataset.id; if(!im.isConnected) return;           // mezitím se seznam překreslil
+    if(!WALL_PICS.has(id)){ const r=await adminRpc("admin_wall_photo",{p_id:id},"načtení fotky"); if(r.error) return; if(r.data) WALL_PICS.set(id,"data:image/jpeg;base64,"+r.data); }
+    if(WALL_PICS.has(id)) im.src=WALL_PICS.get(id); else im.remove();
+  }
+}
+$("#wallHistBtn").onclick=()=>{ $("#wallHistBody").innerHTML='<div class="chg-empty">Načítám…</div>'; $("#wallHistModal").style.display="flex"; loadWallHist(); };
 $("#wallHistClose").onclick=()=>{ $("#wallHistModal").style.display="none"; };
 $("#wallHistModal").addEventListener("click",e=>{ if(e.target.id==="wallHistModal") e.currentTarget.style.display="none"; });
 setInterval(()=>{ if(!document.hidden && $("#adminModal").style.display==="flex") loadWallNow(); },10000);
