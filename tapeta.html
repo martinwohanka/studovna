@@ -222,7 +222,14 @@
   /* barva napevno, ne přechod – v přechodovém textu by zmizely smajlíky */
   #hey .ht{font-family:'Space Grotesk',sans-serif;font-weight:700;letter-spacing:-.03em;line-height:1.12;max-width:1640px;overflow-wrap:anywhere;text-wrap:balance;
     color:var(--amber);filter:drop-shadow(0 20px 60px rgba(232,118,45,.35))}
-  #hey .hi{max-width:1700px;max-height:900px;border-radius:28px;border:2px solid rgba(245,185,66,.45);box-shadow:0 40px 120px rgba(0,0,0,.7)}
+  /* odpočet vlevo nahoře: kroužek ubývá, uprostřed zbývající čas */
+  #hey .left{position:absolute;left:34px;top:34px;width:108px;height:108px}
+  #hey .left svg{width:100%;height:100%;display:block;transform:rotate(-90deg)}
+  #hey .left circle{fill:rgba(10,12,16,.6);stroke:rgba(255,255,255,.13);stroke-width:7}
+  #hey .left .run{fill:none;stroke:var(--amber);stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset 1s linear,stroke .5s}
+  #hey .left b{position:absolute;inset:0;display:grid;place-items:center;font:700 29px 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;color:var(--txt)}
+  #hey .left.end .run{stroke:var(--red)}
+  #hey .hi{max-width:1600px;max-height:900px;border-radius:28px;border:2px solid rgba(245,185,66,.45);box-shadow:0 40px 120px rgba(0,0,0,.7)}
   #hey .hi[hidden]{display:none}
   #hey.pic .hi:not([hidden]) ~ .ht:not(:empty){margin-top:26px}
   #hey.pic.txt .hi{max-height:740px}
@@ -286,6 +293,7 @@
   <div id="redflash"></div>
 
   <div id="hey" aria-live="polite">
+    <div class="left" id="heyLeft" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45"/><circle class="run" id="heyRun" cx="50" cy="50" r="45" pathLength="100"/></svg><b id="heySec"></b></div>
     <img class="hi" id="heyImg" alt="" hidden>
     <div class="ht" id="heyText"></div>
     <div class="h2" id="heyWho"></div>
@@ -931,8 +939,15 @@ function loadPhotos(){
   });
 }
 function wallClean(){ try{ sb.rpc("wall_clean").then(()=>{},()=>{}); }catch(e){} }   // smaže z databáze fotky z minulých večerů
+function heyLeft(w,now){   // kolik času vzkazu zbývá
+  const ms=Math.max(0,wallEnd(w)-now), sec=Math.ceil(ms/1000);
+  $("#heySec").textContent=Math.floor(sec/60)+":"+p2(sec%60);
+  $("#heyRun").style.strokeDashoffset=(100-ms/(w.dur||MIN)*100).toFixed(2);
+  $("#heyLeft").classList.toggle("end",sec<=10);
+}
 function heyTick(){
   const now=Date.now(), w=WALL.find(x=>x && (x.text||x.photo) && x.ts<=now && now<wallEnd(x)), box=$("#hey"), id=w?w.id:null;
+  if(w) heyLeft(w,now);
   if(id===HEY_ID) return;
   const pic=w&&w.photo ? PHOTOS.get(id)||"" : "";
   box.classList.remove("on");
